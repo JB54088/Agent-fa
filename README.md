@@ -41,6 +41,30 @@ docs/ reports/ logs/ exports/   文档与运行产物
 
 前端读取的环境变量放在 `frontend/.env.local`（Next.js 以工程目录为根加载）；后端脚本直接读取进程环境变量，本地可用 `node --env-file=.env backend/scripts/xxx.ts`。变量清单见根目录 `.env.example`。
 
+## 技术栈
+
+一句话：**前后端都是 TypeScript**，前端是 Next.js（App Router + RSC），后端没有独立的 Web 框架进程——HTTP 入口是 Next 的 Route Handlers，业务与数据层是纯 TS 模块 + Drizzle ORM + PostgreSQL，定时任务跑在 Cloudflare Worker 上。
+
+| 层 | 技术选型 | 位置 |
+| --- | --- | --- |
+| 前端框架 | Next.js 16.2.6（App Router、React Server Components） + React 19.2.6 | `frontend/app` |
+| 前端运行时/构建 | vinext 0.0.50（在 Vite 8.0.13 / Rolldown 上运行 Next 应用），`@cloudflare/vite-plugin` + wrangler 4.92（workerd/Miniflare） | `frontend/vite.config.ts` |
+| 样式 | Tailwind CSS 4.2.1（`@tailwindcss/postcss`）+ 全局 CSS 变量 + 少量 CSS Modules | `frontend/app/globals.css`、`login.module.css` |
+| 语言 | TypeScript 5.9.3（`strict`、`moduleResolution: bundler`、`jsx: react-jsx`），ESM | 全仓 |
+| 接口层（BFF） | Next Route Handlers，41 个端点（`/api/auth/*`、`/api/opportunities`、`/api/admin/*`、`/api/cron/*` 等） | `frontend/app/api/**/route.ts` |
+| 业务层 | 纯 TypeScript 模块：采集、鉴权/会话、会员与激活码、提醒调度、来源池、Excel 导入 | `backend/lib/**` |
+| 数据层 | Drizzle ORM 0.45.2 + `@neondatabase/serverless`（HTTP 驱动）+ PostgreSQL；迁移由 drizzle-kit 0.31.10 生成 | `backend/db`、`backend/drizzle` |
+| 定时/边缘 | Cloudflare Worker 入口（cron `0 * * * *`、图片优化），也可由 `/api/cron/*` 用 `CRON_SECRET` 触发 | `backend/worker/index.ts` |
+| 第三方能力 | 阿里云短信 SDK（`@alicloud/dysmsapi20170525`）、Playwright 1.62（来源发现，可选依赖）、fflate（xlsx/csv 处理） | `backend/lib/sms`、`source-discovery` |
+| 脚本与工具 | Node 22+ 直接运行 TS（`node --experimental-strip-types`）、npm/pnpm、ESLint 9（`eslint-config-next`）、Python 3（官方专业目录 PDF 解析） | `backend/scripts`、`backend/dev-tools` |
+| 测试 | `node:test`（原生测试运行器），61 个用例；`tests/debug` 是缺陷诊断用例 | `tests/` |
+| 本地数据库桥接 | `dev-tools/neon-local-proxy.mjs`：把 Neon HTTP 协议接到本地 PostgreSQL | `backend/dev-tools` |
+
+需要说明的两点：
+
+- **没有 Express / Nest / Spring 这类独立后端服务**。后端以“库 + 脚本 + Worker + Next Route Handler”的形式存在：HTTP 端点写在 `frontend/app/api`，具体逻辑全部落在 `backend/lib`，所以后端可以单独跑脚本（迁移、导入、采集、发现任务），也能被同一套 API 复用。
+- **前后端同仓同依赖**：两个工程共用根目录 `node_modules` 和 `package.json`，没有各自独立的依赖清单；`frontend/` 与 `backend/` 通过相对路径互相引用（`shared/` 放共享类型与数据）。
+
 ## 本地运行
 
 ```bash
