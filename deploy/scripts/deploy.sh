@@ -21,8 +21,8 @@ log "当前提交：$(git rev-parse --short HEAD) $(git log -1 --pretty=%s)"
 log "2/6 安装依赖"
 pnpm install --frozen-lockfile
 
-log "3/6 构建前端"
-pnpm run build
+log "3/6 构建前端（2C2G 机器限制堆内存，配合 swap 避免 OOM）"
+NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=1536}" pnpm run build
 
 log "4/6 类型检查（失败即停止，避免带病上线）"
 pnpm run typecheck

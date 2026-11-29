@@ -33,6 +33,27 @@
 - 系统建议 Ubuntu 22.04 LTS，磁盘 ≥ 40G（截图里是 40G，够用）。
 - 如需域名 + HTTPS：先把域名 A 记录指向 ECS 公网 IP，再执行第 7 步 certbot。
 
+## 0.5 本机规格适配（你这台是 2 vCPU / 2 GiB / 3 Mbps）
+
+2 GiB 内存构建 Next 16 很容易被 OOM Killer 杀掉，必须做两件事：
+
+1. **建 2G swap**（`bootstrap-ecs.sh` 会自动做）；
+2. **限制构建堆内存**：`NODE_OPTIONS=--max-old-space-size=1536 pnpm run build`（`deploy.sh` 已默认加上）。
+
+预期：首次 `pnpm install` 约 3–6 分钟，`pnpm run build` 约 3–8 分钟（比 4G 机器慢，属正常）。
+如果构建仍被 OOM 杀掉，改用「本地构建 + 上传产物」：
+
+```bash
+# 在本地（内存充足的机器）
+pnpm install --frozen-lockfile && pnpm run build
+# 上传到服务器（约 40–80MB）
+rsync -az --delete frontend/dist/ schoolradar@<ECS_IP>:/opt/school-radar/frontend/dist/
+```
+
+之后在服务器上只跑 `pnpm run db:migrate` 并重启服务即可，不需要再构建。
+
+3 Mbps 带宽意味着页面首次加载会偏慢（首屏约 300–600ms 额外传输），静态资源已由 Nginx 设置 30 天缓存。
+
 ## 1. 初始化机器
 
 ```bash
