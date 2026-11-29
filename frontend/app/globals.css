@@ -933,3 +933,22 @@ kbd { padding: 4px 6px; color: #a5b1b3; background: #f6f8f8; border: 1px solid #
 .profile-warnings p { display: flex; align-items: flex-start; gap: 7px; margin: 0; color: #8a7448; font-size: 10px; line-height: 1.6; }
 .profile-warnings p span { display: grid; place-items: center; flex: 0 0 auto; width: 15px; height: 15px; margin-top: 1px; color: #fff; background: #d8b45f; border-radius: 50%; font-size: 9px; font-weight: 700; }
 @media (max-width: 680px) { .profile-warnings { padding: 11px 13px; }.profile-warnings p { font-size: 11px; } }
+
+/* ===== 手机端适配修复（2026-11）===== */
+
+/* 1) 登录页：.login-page 是 grid + place-items:center，卡片 width:440px 时
+   max-width:100% 会相对「被卡片撑开的网格区」解析，导致手机上卡片溢出被截断。
+   显式给一个可收缩的列，并让卡片宽度取 min()。 */
+.login-page { grid-template-columns: minmax(0, 1fr); }
+.login-page-card { width: min(440px, 100%); max-width: 100%; min-width: 0; }
+@media (max-width: 520px) { .login-page-card { width: 100%; padding: 20px 16px; border-radius: 20px; } }
+
+/* 2) 底部固定导航（65px）会盖住页面最后一段内容，给内容区留出空间 */
+@media (max-width: 680px) {
+  .page-content { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
+
+  /* 3) 求职资料：吸底保存条必须叠在底部导航「之上」，否则两条会重合 */
+  .profile-mobile-save { bottom: calc(65px + env(safe-area-inset-bottom)); z-index: 41; }
+  .profile-layout { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
+  .profile-save-top { display: none; }
+}

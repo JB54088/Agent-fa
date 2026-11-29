@@ -1001,7 +1001,7 @@ function ProfileView({ profile, onChange, onSave, saving, saved }: { profile: Us
   return <>
     <div className="page-heading">
       <div><span className="eyebrow"><span className="eyebrow-line" />YOUR PROFILE</span><h1>求职资料</h1><p>告诉我们你的方向，校招路标会用规则帮你找到值得关注的项目。</p></div>
-      <button className="primary-button" onClick={onSave} disabled={saving}>{saveLabel} <span>✓</span></button>
+      <button className="primary-button profile-save-top" onClick={onSave} disabled={saving}>{saveLabel} <span>✓</span></button>
     </div>
     <div className="profile-layout">
       <div className="surface form-surface">
