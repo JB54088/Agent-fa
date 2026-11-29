@@ -1,4 +1,5 @@
 import { neon } from "@neondatabase/serverless";
+import type { SqlClient } from "../../../../../backend/db";
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getAppUser } from "../../../chatgpt-auth";
@@ -41,7 +42,7 @@ async function requireAdmin() {
   return rows[0]?.userId ?? null;
 }
 
-async function ensureMonitoringColumns(sql: ReturnType<typeof neon>) {
+async function ensureMonitoringColumns(sql: SqlClient) {
   await sql`
     ALTER TABLE organizations
       ADD COLUMN IF NOT EXISTS monitoring_enabled boolean NOT NULL DEFAULT false,

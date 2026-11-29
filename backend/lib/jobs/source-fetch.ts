@@ -20,7 +20,7 @@ export async function runSourceFetch(source: SourceAuditRecord, options: { dryRu
     return { status: "SKIPPED", requestCount: 0, discoveredCount: 0, createdCount: 0, skippedCount: 1, errorCount: 0, errors: ["来源缺少已核验的列表页或官方域名"] };
   }
   const context: FetchContext = { source, dryRun: options.dryRun };
-  const adapter = chooseAdapter(source.crawlerStrategy, null);
+  const adapter = chooseAdapter(source.crawlerStrategy ?? null, null);
   const client = options.client ?? new SafeSourceHttpClient();
   try {
     const response = await client.get(source, source.listPageUrl);

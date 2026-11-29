@@ -2,10 +2,21 @@ import type { NormalizedOpportunity, RawRecruitmentRecord } from "./types";
 
 const datePattern = /(20\d{2})[年\/.\-](\d{1,2})[月\/.\-](\d{1,2})/;
 
+/**
+ * 只返回真实存在的日历日期：2月30日、13月、4月31日这类文本一律返回 null，
+ * 避免把不存在的截止日写进流程。
+ */
+function toCalendarIsoDate(year: number, month: number, day: number) {
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
 export function parseDateFromText(text: string) {
   const match = text.match(datePattern);
   if (!match) return null;
-  return `${match[1]}-${match[2].padStart(2, "0")}-${match[3].padStart(2, "0")}`;
+  return toCalendarIsoDate(Number(match[1]), Number(match[2]), Number(match[3]));
 }
 
 export function detectDeadlineType(text: string): NormalizedOpportunity["deadlineType"] {

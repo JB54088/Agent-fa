@@ -892,7 +892,8 @@ type PublishedAdminOpportunity = {
   isDemo: boolean;
 };
 
-const OFFLINE_REASON_OPTIONS = ["招聘已结束", "官方链接失效", "招聘信息有误", "重复招聘", "企业撤回", "管理员手动下架", "其他"];
+/** 与服务端 /api/admin/opportunities 的 OFFLINE_REASONS 保持一致；接口也会通过 offlineReasons 下发，这里只作首屏兜底。 */
+const OFFLINE_REASON_OPTIONS = ["招聘已结束", "官网链接失效", "页面不存在 / 404", "重复招聘", "信息错误", "非官方来源", "官方链接失效", "招聘信息有误", "企业撤回", "管理员手动下架", "其他"];
 const PERMANENT_DELETE_REASON_OPTIONS = ["重复招聘", "测试数据", "明显错误数据"];
 
 type PublicationFilter = "all" | "published" | "offline" | "pending_review" | "draft";
@@ -987,6 +988,9 @@ function PublishedCenter({ onNotify }: { onNotify: (message: string) => void }) 
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [modal, setModal] = useState<{ kind: "offline" | "delete"; ids: string[]; title: string; opportunityTitle?: string; reason: string } | null>(null);
+  // 原因清单以接口下发的为准，首屏先用本地兜底。
+  const [offlineReasonList, setOfflineReasonList] = useState<string[]>(OFFLINE_REASON_OPTIONS);
+  const [deleteReasonList, setDeleteReasonList] = useState<string[]>(PERMANENT_DELETE_REASON_OPTIONS);
 
   const activeItems = items.filter((item) => item.publicationStatus === "published");
   const offlineItems = items.filter((item) => ["offline", "withdrawn"].includes(item.publicationStatus));
@@ -1010,7 +1014,9 @@ function PublishedCenter({ onNotify }: { onNotify: (message: string) => void }) 
     setLoading(true);
     try {
       const response = await fetch("/api/admin/opportunities?status=all", { cache: "no-store" });
-      const payload = await response.json() as { ok?: boolean; items?: PublishedAdminOpportunity[]; error?: string };
+      const payload = await response.json() as { ok?: boolean; items?: PublishedAdminOpportunity[]; error?: string; offlineReasons?: string[]; permanentDeleteReasons?: string[] };
+      if (Array.isArray(payload.offlineReasons) && payload.offlineReasons.length) setOfflineReasonList(payload.offlineReasons);
+      if (Array.isArray(payload.permanentDeleteReasons) && payload.permanentDeleteReasons.length) setDeleteReasonList(payload.permanentDeleteReasons);
       if (!response.ok || !payload.ok) throw new Error(payload.error ?? "正式招聘读取失败");
       setItems(Array.isArray(payload.items) ? payload.items : []);
     } catch (error) {
@@ -1117,7 +1123,7 @@ function PublishedCenter({ onNotify }: { onNotify: (message: string) => void }) 
         <h3 id="moderation-modal-title">{modal.kind === "offline" ? "确认下架招聘" : modal.title}</h3>
         {modal.kind === "offline" && modal.opportunityTitle && <strong className="moderation-opportunity-title">{modal.opportunityTitle}</strong>}
         <p>{modal.kind === "offline" ? "下架后，该招聘将立即从普通用户前台隐藏。后台仍然保留数据，可以重新发布。" : "该操作将永久删除此招聘记录，无法恢复，是否继续？"}</p>
-        <label className="moderation-reason-label">{modal.kind === "offline" ? "下架原因" : "请选择永久删除依据"}<select disabled={actionLoading} value={modal.reason} onChange={(event) => setModal((current) => current ? { ...current, reason: event.target.value } : current)}><option value="">请选择</option>{(modal.kind === "offline" ? OFFLINE_REASON_OPTIONS : PERMANENT_DELETE_REASON_OPTIONS).map((reason) => <option key={reason} value={reason}>{reason}</option>)}</select></label>
+        <label className="moderation-reason-label">{modal.kind === "offline" ? "下架原因" : "请选择永久删除依据"}<select disabled={actionLoading} value={modal.reason} onChange={(event) => setModal((current) => current ? { ...current, reason: event.target.value } : current)}><option value="">请选择</option>{(modal.kind === "offline" ? offlineReasonList : deleteReasonList).map((reason) => <option key={reason} value={reason}>{reason}</option>)}</select></label>
         <div className="small-modal-actions"><button className="secondary-button" type="button" disabled={actionLoading} onClick={() => setModal(null)}>取消</button><button className={`primary-button ${modal.kind === "offline" ? "danger-button" : ""}`} type="button" disabled={actionLoading || (modal.kind === "delete" && !modal.reason)} onClick={() => void submitAction(modal.kind, modal.ids, modal.reason || "管理员手动下架")}>{actionLoading ? modal.kind === "offline" ? "下架中…" : "删除中…" : modal.kind === "offline" ? "确认下架" : "确认永久删除"}</button></div>
       </div>
     </div>,
@@ -1386,9 +1392,6 @@ type UserCorrectionItem = {
   offlineReason: string | null;
 };
 
-/** 与 /api/admin/opportunities 的 OFFLINE_REASONS 保持一致；新增原因两边要同步改。 */
-const CORRECTION_OFFLINE_REASONS = ["招聘已结束", "官网链接失效", "页面不存在 / 404", "重复招聘", "信息错误", "非官方来源", "官方链接失效", "招聘信息有误", "企业撤回", "管理员手动下架", "其他"];
-
 function CorrectionsCenter({ onNotify }: { onNotify: (message: string) => void }) {
   const [items, setItems] = useState<UserCorrectionItem[]>([]);
   const [filter, setFilter] = useState("全部");
@@ -1451,7 +1454,7 @@ function CorrectionsCenter({ onNotify }: { onNotify: (message: string) => void }
    * 再把这单纠错标记为已处理，备注里留下下架原因。
    */
   async function takeOffline(item: UserCorrectionItem) {
-    const reason = offlineReasons[item.id] ?? CORRECTION_OFFLINE_REASONS[0];
+    const reason = offlineReasons[item.id] ?? OFFLINE_REASON_OPTIONS[0];
     setBusyId(item.id);
     try {
       const response = await fetch("/api/admin/opportunities", {
@@ -1518,8 +1521,8 @@ function CorrectionsCenter({ onNotify }: { onNotify: (message: string) => void }
         <div className="correction-admin-verify">
           {item.officialUrl ? <a className="secondary-button" href={item.officialUrl} target="_blank" rel="noreferrer">打开官方页面 ↗</a> : <span className="danger-copy">该招聘没有官方链接，建议先补齐来源</span>}
           {published ? <>
-            <select value={offlineReasons[item.id] ?? CORRECTION_OFFLINE_REASONS[0]} onChange={(event) => setOfflineReasons((current) => ({ ...current, [item.id]: event.target.value }))} aria-label="下架原因">
-              {CORRECTION_OFFLINE_REASONS.map((reason) => <option key={reason} value={reason}>{reason}</option>)}
+            <select value={offlineReasons[item.id] ?? OFFLINE_REASON_OPTIONS[0]} onChange={(event) => setOfflineReasons((current) => ({ ...current, [item.id]: event.target.value }))} aria-label="下架原因">
+              {OFFLINE_REASON_OPTIONS.map((reason) => <option key={reason} value={reason}>{reason}</option>)}
             </select>
             <button className="secondary-button danger-button" disabled={busyId === item.id} onClick={() => void takeOffline(item)}>{busyId === item.id ? "下架中…" : "确认有问题，下架该招聘"}</button>
           </> : <span className="success-copy">该招聘已不在上架状态，无需再次下架</span>}

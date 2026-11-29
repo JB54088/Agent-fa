@@ -12,11 +12,14 @@
  *
  * drizzle 的 migrator 只比较“最新一条记录的 created_at”和 journal 里的 when，
  * 所以基线化就是写入一条 created_at = 目标迁移 when 的记录。
+ *
+ * 走的是项目统一的 Neon HTTP 客户端（createNeonClient），本地开发时配合 NEON_LOCAL_ENDPOINT
+ * 即可连本地 PostgreSQL，不需要额外安装 pg 的类型声明。
  */
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { Client } from "pg";
+import { createNeonClient, getDatabaseUrl } from "../db/index.ts";
 
 type JournalEntry = { idx: number; when: number; tag: string };
 
@@ -31,9 +34,6 @@ function parseArgs(argv: string[]) {
 }
 
 async function main() {
-  const databaseUrl = process.env.DATABASE_URL;
-  if (!databaseUrl) throw new Error("DATABASE_URL is required to baseline migrations.");
-
   const journal = JSON.parse(readFileSync(JOURNAL_PATH, "utf8")) as { entries: JournalEntry[] };
   const entries = [...journal.entries].sort((a, b) => a.idx - b.idx);
   const { dryRun, through } = parseArgs(process.argv.slice(2));
@@ -46,38 +46,33 @@ async function main() {
     }
   }
 
-  const sql = readFileSync(resolve(MIGRATIONS_DIR, `${target.tag}.sql`), "utf8");
-  const hash = createHash("sha256").update(sql).digest("hex");
+  const sqlText = readFileSync(resolve(MIGRATIONS_DIR, `${target.tag}.sql`), "utf8");
+  const hash = createHash("sha256").update(sqlText).digest("hex");
+  const sql = createNeonClient(getDatabaseUrl());
 
-  const client = new Client({ connectionString: databaseUrl });
-  await client.connect();
-  try {
-    await client.query("CREATE SCHEMA IF NOT EXISTS drizzle");
-    await client.query(`
-      CREATE TABLE IF NOT EXISTS drizzle.__drizzle_migrations (
-        id SERIAL PRIMARY KEY,
-        hash text NOT NULL,
-        created_at bigint
-      )
-    `);
-    const latest = await client.query("SELECT hash, created_at FROM drizzle.__drizzle_migrations ORDER BY created_at DESC LIMIT 1");
-    const lastCreatedAt = latest.rows[0]?.created_at ? Number(latest.rows[0].created_at) : null;
+  await sql`CREATE SCHEMA IF NOT EXISTS drizzle`;
+  await sql`
+    CREATE TABLE IF NOT EXISTS drizzle.__drizzle_migrations (
+      id SERIAL PRIMARY KEY,
+      hash text NOT NULL,
+      created_at bigint
+    )
+  `;
+  const latest = await sql`SELECT hash, created_at FROM drizzle.__drizzle_migrations ORDER BY created_at DESC LIMIT 1`;
+  const lastCreatedAt = latest[0]?.created_at ? Number(latest[0].created_at) : null;
 
-    if (lastCreatedAt !== null && lastCreatedAt >= target.when) {
-      console.log(JSON.stringify({ ok: true, action: "no-op", reason: "数据库迁移记录已不早于目标迁移", lastCreatedAt, target: target.tag, when: target.when }, null, 2));
-      return;
-    }
-
-    if (dryRun) {
-      console.log(JSON.stringify({ ok: true, action: "dry-run", wouldInsert: { hash, created_at: target.when, tag: target.tag } }, null, 2));
-      return;
-    }
-
-    await client.query("INSERT INTO drizzle.__drizzle_migrations (hash, created_at) VALUES ($1, $2)", [hash, target.when]);
-    console.log(JSON.stringify({ ok: true, action: "baselined", tag: target.tag, when: target.when, hash }, null, 2));
-  } finally {
-    await client.end();
+  if (lastCreatedAt !== null && lastCreatedAt >= target.when) {
+    console.log(JSON.stringify({ ok: true, action: "no-op", reason: "数据库迁移记录已不早于目标迁移", lastCreatedAt, target: target.tag, when: target.when }, null, 2));
+    return;
   }
+
+  if (dryRun) {
+    console.log(JSON.stringify({ ok: true, action: "dry-run", wouldInsert: { hash, created_at: target.when, tag: target.tag } }, null, 2));
+    return;
+  }
+
+  await sql`INSERT INTO drizzle.__drizzle_migrations (hash, created_at) VALUES (${hash}, ${target.when})`;
+  console.log(JSON.stringify({ ok: true, action: "baselined", tag: target.tag, when: target.when, hash }, null, 2));
 }
 
 await main();

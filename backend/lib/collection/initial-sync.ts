@@ -1,11 +1,11 @@
 import { neon } from "@neondatabase/serverless";
+import type { SqlClient } from "../../db/index.ts";
 import { getDatabaseUrl } from "../../db";
 import { SafeSourceHttpClient, SourceRequestError } from "./http-client";
 import { contentHash } from "./hash";
 import type { SourceAuditRecord } from "./types";
 import { syncFavoriteOpportunityReminders } from "../reminders/store";
 
-type SqlClient = ReturnType<typeof neon<false, false>>;
 
 export const INITIAL_SYNC_STATUSES = [
   "CURRENT_RECRUITMENT",

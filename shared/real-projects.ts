@@ -20,7 +20,7 @@ function real(input: RealProjectInput): Project {
     sourceType: "招聘官网",
     officialPageStatus: input.officialPageStatus ?? "可访问",
     recommended: input.status === "recruiting" || input.status === "upcoming",
-    link: input.applicationUrl,
+    link: input.applicationUrl ?? input.announcementUrl ?? "",
     recordStatus: "真实数据",
   };
 }

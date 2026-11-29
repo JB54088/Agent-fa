@@ -13,6 +13,7 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
@@ -147,7 +148,7 @@ export const companies = pgTable("companies", {
 
 export const organizations = pgTable("organizations", {
   id: uuid("id").defaultRandom().primaryKey(),
-  parentId: uuid("parent_id").references(() => organizations.id),
+  parentId: uuid("parent_id").references((): AnyPgColumn => organizations.id),
   regionId: uuid("region_id").references(() => regions.id),
   name: text("name").notNull(),
   shortName: text("short_name"),

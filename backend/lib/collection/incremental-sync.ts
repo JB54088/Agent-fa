@@ -1,4 +1,5 @@
 import { neon } from "@neondatabase/serverless";
+import type { SqlClient } from "../../db/index.ts";
 import { detectDeadlineType } from "./normalize.ts";
 import { SafeSourceHttpClient, SourceRequestError } from "./http-client.ts";
 import { contentHash } from "./hash.ts";
@@ -6,7 +7,6 @@ import type { SourceAuditRecord } from "./types.ts";
 import { syncFavoriteOpportunityReminders } from "../reminders/store.ts";
 import { ensureOfficialUrlLifecycle } from "../official-url-lifecycle.ts";
 
-type SqlClient = ReturnType<typeof neon<false, false>>;
 
 const DEFAULT_ACTIVE_MONTHS = [2, 3, 4, 5, 7, 8, 9, 10, 11, 12];
 const MAX_SOURCES_PER_RUN = 8;

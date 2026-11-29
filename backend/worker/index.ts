@@ -2,7 +2,11 @@
 import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } from "vinext/server/image-optimization";
 import handler from "vinext/server/app-router-entry";
 import { configureDatabase } from "../db";
-import { runIncrementalSync } from "../lib/collection/incremental-sync";
+import { runIncrementalSync } from "../lib/collection/incremental-sync";
+
+// 只用到 Cloudflare Workers 的极少全局类型；不引入 @cloudflare/workers-types 以免增加依赖。
+type Fetcher = { fetch(request: Request): Promise<Response> };
+type ScheduledController = { cron: string; scheduledTime: number; noRetry?(): void };
 
 interface Env {
   ASSETS: Fetcher;

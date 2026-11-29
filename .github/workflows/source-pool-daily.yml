@@ -23,11 +23,16 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
+          cache: pnpm
 
       - name: Check required secret
         run: |
@@ -37,31 +42,31 @@ jobs:
           fi
 
       - name: Install project dependencies
-        run: npm ci
+        run: pnpm install --frozen-lockfile
 
       - name: Install Playwright runtime
-        run: npm install --no-save --no-package-lock playwright@1.62.1
+        run: pnpm add -Dw playwright@1.62.1
 
       - name: Install Chromium
-        run: npx --no-install playwright install --with-deps chromium
+        run: pnpm exec playwright install --with-deps chromium
 
       - name: Apply base database migrations
-        run: npm run db:migrate
+        run: pnpm run db:migrate
 
       - name: Apply Source Pool migration
-        run: npm run source-pool:migrate
+        run: pnpm run source-pool:migrate
 
       - name: Reconcile verified source directory
-        run: npm run source-pool:import
+        run: pnpm run source-pool:import
 
       - name: Seed discovery queries
-        run: npm run source-pool:seed-queries
+        run: pnpm run source-pool:seed-queries
 
       - name: Run daily Playwright discovery
-        run: npm run source-discovery:daily
+        run: pnpm run source-discovery:daily
 
       - name: Export current Source Pool
-        run: npm run source-pool:export
+        run: pnpm run source-pool:export
 
       - name: Commit daily report and exports
         run: |

@@ -1,4 +1,5 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
+import type { SqlClient } from "../db/index.ts";
 import { resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { exploreWithPlaywright, searchWithPlaywright, type DiscoveryQuerySeed, type DiscoverySeed } from "../lib/source-discovery/index.ts";
@@ -33,7 +34,7 @@ async function loadSeedsFromFiles(projectRoot: string, limit: number): Promise<D
   }).filter((seed) => seed.url);
 }
 
-async function loadSeedsFromDatabase(sql: ReturnType<typeof neon>, limit: number, verificationIntervalDays: number, forceFrontier: boolean): Promise<DiscoverySeed[]> {
+async function loadSeedsFromDatabase(sql: SqlClient, limit: number, verificationIntervalDays: number, forceFrontier: boolean): Promise<DiscoverySeed[]> {
   const sourceRows = await sql`
     SELECT o.name AS organization_name, ds.pool_category AS category, r.name AS province,
       COALESCE(ds.pool_url, ds.source_url) AS url
@@ -63,7 +64,7 @@ async function loadSeedsFromDatabase(sql: ReturnType<typeof neon>, limit: number
   return [...new Map(seeds.map((seed) => [normalizeUrl(seed.url), seed])).values()].slice(0, limit);
 }
 
-async function loadQueriesFromDatabase(sql: ReturnType<typeof neon>, limit: number): Promise<DiscoveryQuerySeed[]> {
+async function loadQueriesFromDatabase(sql: SqlClient, limit: number): Promise<DiscoveryQuerySeed[]> {
   const rows = await sql`
     SELECT query, category, NULLIF(province, '') AS province, strategy, priority
     FROM discovery_queries
@@ -79,7 +80,7 @@ async function loadQueriesFromDatabase(sql: ReturnType<typeof neon>, limit: numb
   }));
 }
 
-async function persistCandidates(sql: ReturnType<typeof neon>, candidates: Awaited<ReturnType<typeof exploreWithPlaywright>>["candidates"]) {
+async function persistCandidates(sql: SqlClient, candidates: Awaited<ReturnType<typeof exploreWithPlaywright>>["candidates"]) {
   const before = await sql`SELECT count(*)::int AS count FROM discovery_queue`;
   const queries = candidates.map((candidate) => sql`
     INSERT INTO discovery_queue (
@@ -137,7 +138,7 @@ async function main() {
   const seedUrl = argValue("--seed-url");
   const databaseUrl = process.env.DATABASE_URL;
   const forceFrontier = process.argv.includes("--force-frontier");
-  let sql: ReturnType<typeof neon> | null = null;
+  let sql: SqlClient | null = null;
   let runId: string | null = null;
   if (!dryRun) {
     if (!databaseUrl) throw new Error("DATABASE_URL is required unless --dry-run is used.");
@@ -158,7 +159,7 @@ async function main() {
     console.log(JSON.stringify({ dryRun, pagesVisited: 0, candidates: 0, failures: 0, queueAdded: 0, reportPath, note: "没有到达验证间隔的旧来源，也没有待处理队列；本次不重复访问旧站点。" }, null, 2));
     return;
   }
-  let result;
+  let result: { candidates: Awaited<ReturnType<typeof exploreWithPlaywright>>["candidates"]; failures: Awaited<ReturnType<typeof exploreWithPlaywright>>["failures"]; pagesVisited: number };
   try {
     const playwrightModule = process.env.PLAYWRIGHT_MODULE || config.discovery.playwright_module;
     const searchResult = querySeeds.length > 0 ? await searchWithPlaywright(querySeeds, {

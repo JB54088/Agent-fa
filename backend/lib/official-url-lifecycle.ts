@@ -1,8 +1,8 @@
 import { neon } from "@neondatabase/serverless";
+import type { SqlClient } from "../db/index.ts";
 
 export type OfficialUrlStatus = "UNREGISTERED" | "REGISTERED" | "PUBLISHED";
 
-type SqlClient = ReturnType<typeof neon>;
 
 /** Ensures the two-step official URL lifecycle exists in an existing production database. */
 export async function ensureOfficialUrlLifecycle(sql: SqlClient) {

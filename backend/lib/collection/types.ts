@@ -21,6 +21,8 @@ export type SourceAuditRecord = {
   requiresLogin: boolean | null;
   hasCaptcha: boolean | null;
   discoveryStatus: SourceDiscoveryStatus;
+  /** 采集策略；历史记录可能没有该字段。 */
+  crawlerStrategy?: "MANUAL_SOURCE_AUDIT" | "HTML_LIST" | "ATTACHMENT_ONLY" | null;
   automationAllowed: boolean;
   incrementalSyncEnabled?: boolean;
   requestIntervalSeconds: number;

@@ -21,9 +21,9 @@ export type DataSourceSeed = {
   requiresLogin: boolean | null;
   hasCaptcha: boolean | null;
   recommendedFrequency: "P0_PEAK_DAILY" | "P1_EVERY_2_3_DAYS" | "P2_WEEKLY";
-  automationAllowed: false;
+  automationAllowed: boolean;
   priority: OrganizationPriority;
-  officialConfirmed: false;
+  officialConfirmed: boolean;
   lastVerifiedAt: null;
   notes: string;
 };
@@ -299,7 +299,6 @@ export const dataSourcesSeed: DataSourceSeed[] = organizationsSeed.map((organiza
   recommendedFrequency: frequencyFor(organization.priority),
   automationAllowed: false,
   priority: organization.priority,
-  officialConfirmed: false,
   lastVerifiedAt: null,
   notes: "尚未完成官方域名、招聘入口、robots.txt及服务条款核验；不得自动采集。",
   ...override,

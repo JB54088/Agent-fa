@@ -43,7 +43,7 @@ async function derivePassword(password: string, salt: Uint8Array, iterations: nu
   for (let stage = 0; stage < stages; stage += 1) {
     const key = await cryptoApi.subtle.importKey("raw", input, "PBKDF2", false, ["deriveBits"]);
     input = new Uint8Array(await cryptoApi.subtle.deriveBits(
-      { name: "PBKDF2", salt, iterations, hash: "SHA-256" },
+      { name: "PBKDF2", salt: salt as BufferSource, iterations, hash: "SHA-256" },
       key,
       256,
     ));

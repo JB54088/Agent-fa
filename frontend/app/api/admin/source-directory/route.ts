@@ -1,4 +1,5 @@
 import { neon } from "@neondatabase/serverless";
+import type { SqlClient } from "../../../../../backend/db";
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getAppUser } from "../../../chatgpt-auth";
@@ -11,7 +12,6 @@ import { additionalOfficialSourcesSeed } from "../../../../../backend/db/seeds/a
 import { ensureOfficialUrlLifecycle } from "../../../../../backend/lib/official-url-lifecycle";
 import { syncAgentFaSources } from "../../../../../backend/lib/agent-fa-source-sync";
 
-type SqlClient = ReturnType<typeof neon>;
 
 async function ensureFeedColumns(sql: SqlClient) {
   await Promise.all([
@@ -127,7 +127,7 @@ async function listDirectory(sql: SqlClient) {
     level: row.source_level,
     sourceUrl: row.source_url ?? row.list_page_url ?? null,
     sourceDomain: row.source_domain,
-    status: unifiedStatus(row),
+    status: unifiedStatus(row as Parameters<typeof unifiedStatus>[0]),
     discoveryStatus: row.discovery_status,
     officialUrlStatus: row.official_url_status ?? "UNREGISTERED",
     officialUrlRegisteredAt: row.official_url_registered_at ? new Date(row.official_url_registered_at).toISOString() : null,

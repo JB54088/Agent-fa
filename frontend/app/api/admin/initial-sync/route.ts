@@ -1,4 +1,5 @@
 import { neon } from "@neondatabase/serverless";
+import type { SqlClient } from "../../../../../backend/db";
 import { NextResponse } from "next/server";
 import { getAppUser } from "../../../chatgpt-auth";
 import { getDatabaseUrl, getDb, schema } from "../../../../../backend/db";
@@ -6,7 +7,6 @@ import { eq } from "drizzle-orm";
 import { batch1Records, batch1SourceAudits } from "../../../../../shared/data/collection/batch-1-real";
 import { clearPublishedProjectsCache } from "../../../../../backend/lib/opportunities";
 
-type SqlClient = ReturnType<typeof neon>;
 
 function json(value: unknown) {
   return JSON.stringify(value);

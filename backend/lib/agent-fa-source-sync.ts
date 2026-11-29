@@ -1,7 +1,7 @@
 import { neon } from "@neondatabase/serverless";
+import type { SqlClient } from "../db/index.ts";
 import { getAgentFaBootstrapRecords } from "../db/seeds/agent-fa-source-pool";
 
-type SqlClient = ReturnType<typeof neon>;
 
 const AGENT_FA_SOURCE_POOL_URL = "https://raw.githubusercontent.com/JB54088/Agent-fa/main/exports/source_pool.json";
 const SOURCE_DIRECTORY_MARKER = "[source-directory-sync:v1]";

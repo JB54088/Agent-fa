@@ -887,3 +887,15 @@ kbd { padding: 4px 6px; color: #a5b1b3; background: #f6f8f8; border: 1px solid #
   .generated-codes article code { width: 100%; }
   .generated-codes article button { flex: 1; min-height: 42px; }
 }
+
+/* 基础模态框与发布表格操作列。
+   历史上这两组规则被删过，导致「下架」弹窗看起来没反应、操作按钮滚出可视区；
+   这里保留最小可用规则，并由 tests/debug/changed-surface 守护。 */
+.modal-backdrop { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(18, 38, 45, .42); }
+.modal-close { position: absolute; top: 14px; right: 14px; display: grid; place-items: center; width: 30px; height: 30px; color: #809294; background: transparent; border-radius: 8px; }
+.modal-close:hover { color: #315f64; background: #e7f3f0; }
+.small-modal { position: relative; width: 100%; max-width: 460px; }
+.login-modal { position: relative; }
+.external-icon { display: grid; place-items: center; }
+.published-table .published-admin-row > span:last-child { position: sticky; right: 0; z-index: 2; background: #fff; }
+@media (max-width: 680px) { .published-admin-row > span:last-child { position: static !important; background: transparent; } }

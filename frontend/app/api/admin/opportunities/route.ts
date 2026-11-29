@@ -1,4 +1,5 @@
 import { and, eq } from "drizzle-orm";
+import type { SqlClient } from "../../../../../backend/db";
 import { neon } from "@neondatabase/serverless";
 import { NextResponse } from "next/server";
 import { getAppUser } from "../../../chatgpt-auth";
@@ -6,7 +7,6 @@ import { getDatabaseUrl, getDb, schema } from "../../../../../backend/db";
 import { hasAdminRole } from "../../../../../backend/lib/auth/admin";
 import { clearPublishedProjectsCache } from "../../../../../backend/lib/opportunities";
 
-type SqlClient = ReturnType<typeof neon>;
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;

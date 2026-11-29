@@ -38,7 +38,9 @@ docs/ reports/ logs/ exports/   文档与运行产物
 | `npm run db:generate` / `npm run db:migrate` | 在 `backend/` 下运行 drizzle-kit |
 | `npm run db:baseline` | 已有数据库补迁移基线，避免 `db:migrate` 重放历史 SQL（见 [docs/migrations.md](docs/migrations.md)） |
 | `npm run db:seed`、`npm run source-pool:*`、`npm run source-discovery:daily` | 后端脚本，工作目录固定为仓库根 |
-| `npm test` | 先构建前端，再跑 `tests/` |
+| `npm run typecheck` | 前端 + 后端两个 tsconfig 各跑一次 `tsc --noEmit` |
+| `npm test` | 构建前端 → 类型检查 → 跑 `tests/` 单测（61 条） |
+| `npm run test:debug` | 跑 `tests/debug/` 的契约与缺陷用例（44 条） |
 
 前端读取的环境变量放在 `frontend/.env.local`（Next.js 以工程目录为根加载）；后端脚本直接读取进程环境变量，本地可用 `node --env-file=.env backend/scripts/xxx.ts`。变量清单见根目录 `.env.example`。
 

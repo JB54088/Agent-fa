@@ -55,11 +55,60 @@ const defaultPolicy: SafeHttpPolicy = {
   retryBackoffMs: 1_000,
 };
 
-const privateIpv4 = /^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[0-1])\.)/;
+function ipv4Octets(host: string): number[] | null {
+  const parts = host.split(".");
+  if (parts.length !== 4) return null;
+  const octets = parts.map((part) => (/^\d{1,3}$/.test(part) ? Number(part) : Number.NaN));
+  return octets.every((value) => Number.isInteger(value) && value >= 0 && value <= 255) ? octets : null;
+}
 
+function isPrivateIpv4(octets: number[]): boolean {
+  const [first, second, third] = octets;
+  if (first === 0 || first === 10 || first === 127) return true;      // 未指定 / 私网 / 回环
+  if (first === 169 && second === 254) return true;                    // 链路本地（含云元数据地址）
+  if (first === 172 && second >= 16 && second <= 31) return true;       // 172.16/12
+  if (first === 192 && second === 168) return true;                     // 192.168/16
+  if (first === 100 && second >= 64 && second <= 127) return true;      // CGNAT 100.64/10
+  if (first === 192 && second === 0 && third === 0) return true;        // 192.0.0/24
+  if (first >= 224) return true;                                       // 组播 / 保留段
+  return false;
+}
+
+/** 从 IPv6 写法里取出内嵌的 IPv4（::ffff:127.0.0.1 与 ::ffff:7f00:1 两种写法）。 */
+function embeddedIpv4(host: string): string | null {
+  const dotted = /(\d{1,3}(?:\.\d{1,3}){3})$/.exec(host);
+  if (dotted) return dotted[1];
+  const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(host);
+  if (!mapped) return null;
+  const high = Number.parseInt(mapped[1], 16);
+  const low = Number.parseInt(mapped[2], 16);
+  return [high >> 8, high & 0xff, low >> 8, low & 0xff].join(".");
+}
+
+/**
+ * 私网 / 本机地址判定。注意域名不能按前缀误伤：
+ * fda.gov、fc2.com 这类公网域名不是 IPv6 字面量，只有带冒号的才按 IPv6 规则判断。
+ */
 export function isPrivateIp(hostname: string) {
-  const host = hostname.replace(/^\[|\]$/g, "").toLowerCase();
-  return privateIpv4.test(host) || host === "localhost" || host === "::1" || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80:");
+  const host = hostname.replace(/^\[|\]$/g, "").toLowerCase().replace(/\.$/, "");
+  if (!host) return true;
+  if (host === "localhost" || host.endsWith(".localhost")) return true;
+
+  const octets = ipv4Octets(host);
+  if (octets) return isPrivateIpv4(octets);
+
+  if (!host.includes(":")) return false;   // 域名：按公网处理，避免误封 fc/fd/fe80 开头的域名
+
+  if (host === "::" || host === "::1") return true;
+  const mapped = embeddedIpv4(host);
+  if (mapped) {
+    const mappedOctets = ipv4Octets(mapped);
+    if (mappedOctets) return isPrivateIpv4(mappedOctets);
+  }
+  if (/^f[cd][0-9a-f]{2}:/.test(host)) return true;    // 唯一本地地址 fc00::/7
+  if (/^fe[89ab][0-9a-f]:/.test(host)) return true;    // 链路本地 fe80::/10
+  if (host.startsWith("::ffff:")) return true;          // 其余映射写法一律按私网处理
+  return false;
 }
 
 export function isAllowedSourceHostname(hostname: string, sourceDomain: string) {

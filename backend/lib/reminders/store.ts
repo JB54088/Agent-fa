@@ -1,4 +1,5 @@
 import { neon } from "@neondatabase/serverless";
+import type { SqlClient } from "../../db/index.ts";
 import { getDatabaseUrl } from "../../db";
 import { DEFAULT_REMINDER_SETTINGS, scheduleDeadlineReminders, type ReminderSettings } from "../../../shared/deadline.ts";
 import type { ReminderJobRepository } from "./scheduler";
@@ -20,7 +21,6 @@ export type ReminderStore = {
   reminderJobRepository: () => ReminderJobRepository;
 };
 
-type SqlClient = ReturnType<typeof neon<false, false>>;
 
 async function userIdForEmail(sql: SqlClient, email: string) {
   const rows = await sql`SELECT id::text AS id FROM users WHERE email = ${email} LIMIT 1`;

@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
+import type { SqlClient } from "../db/index.ts";
 import { resolve } from "node:path";
 import { buildSourcePoolImportPlan } from "../lib/source-pool/import-plan.ts";
 import { normalizeUrl } from "../lib/source-pool/normalize.ts";
 import { createNeonClient } from "../db/index.ts";
 
-type SqlClient = ReturnType<typeof neon>;
 type ExistingOrganization = { id: string; name: string; pool_organization_fingerprint: string | null };
 type ExistingSource = { id: string; organization_id: string | null; pool_source_fingerprint: string | null; pool_normalized_url: string | null; source_url: string | null };
 
