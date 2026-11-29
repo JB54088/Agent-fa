@@ -3,8 +3,7 @@ import { neon } from "@neondatabase/serverless";
 import { NextResponse } from "next/server";
 import { getAppUser } from "../../../../chatgpt-auth";
 import { getDatabaseUrl, getDb, schema } from "../../../../../../backend/db";
-import { initialSyncExport, targetAuditRows } from "../../../../../../backend/lib/collection/initial-sync";
-import { ensureOfficialUrlLifecycle } from "../../../../../../backend/lib/official-url-lifecycle";
+import { initialSyncExport } from "../../../../../../backend/lib/collection/initial-sync";
 
 async function requireAdmin() {
   const user = await getAppUser();
@@ -28,14 +27,10 @@ export async function GET(request: Request) {
     const adminId = await requireAdmin();
     if (!adminId) return NextResponse.json({ ok: false, error: "admin_authentication_required" }, { status: 403 });
     const rawKind = new URL(request.url).searchParams.get("kind");
-    if (rawKind === "target-100") {
-      const sql = neon(getDatabaseUrl());
-      await ensureOfficialUrlLifecycle(sql);
-      const rows = await targetAuditRows(sql);
-      const records = rows as unknown as Array<Record<string, unknown>>;
-      const headers = ["organization_name", "organization_type", "priority", "official_website", "candidate_official_url", "registered_official_url", "official_url_status", "official_confirmed", "current_recruitment_status", "current_recruitment_title", "current_recruitment_url", "application_url", "last_checked_at", "source_status", "failure_type", "published_opportunity_count", "notes"];
-      const body = [headers.map(csvCell).join(","), ...records.map((record) => headers.map((header) => csvCell(record[header])).join(","))].join("\n");
-      return new Response(`\ufeff${body}`, { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="first-100-source-audit.csv"' } });
+    // kind=target-100（目标单位逐家报告）已随「目标单位」模块下线；未知 kind 直接报错，避免静默返回别的报表。
+    const SUPPORTED_KINDS = ["failed", "current", "no-current"] as const;
+    if (rawKind && !SUPPORTED_KINDS.includes(rawKind as (typeof SUPPORTED_KINDS)[number])) {
+      return NextResponse.json({ ok: false, error: "unsupported_export_kind", supported: SUPPORTED_KINDS }, { status: 400 });
     }
     const kind = rawKind === "failed" || rawKind === "current" ? rawKind : "no-current";
     const rows = await initialSyncExport(neon(getDatabaseUrl()), kind);

@@ -3,8 +3,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { formatDate, siteConfig, statusLabel, type BrandConfig, type Project } from "../../shared/data";
-import { dataSourcesSeed } from "../../backend/db/seeds/data-sources";
-import { organizationsSeed } from "../../backend/db/seeds/organizations";
 import { nationalSourceDirectory, nationalSourceDirectorySummary } from "../../backend/db/seeds/national-source-directory";
 import { parseExcelUpload } from "../../backend/lib/excel-file-parser";
 import { normalizeExcelImportRow, type ExcelImportInputRow } from "../../backend/lib/excel-import";
@@ -554,144 +552,6 @@ function NationalCoverageDirectory({ onNotify }: { onNotify: (message: string) =
   </div>;
 }
 
-function TargetOrganizationDirectory({ onNotify }: { onNotify: (message: string) => void }) {
-  type TargetAuditRow = {
-    organization_name: string;
-    organization_type: string;
-    priority: string;
-    official_website: string | null;
-    source_id: string | null;
-    candidate_official_url: string | null;
-    registered_official_url: string | null;
-    official_url_status: "UNREGISTERED" | "REGISTERED" | "PUBLISHED";
-    official_recruitment_url: string | null;
-    official_confirmed: boolean;
-    manual_review_requested: boolean;
-    manual_review_confirmed: boolean;
-    current_recruitment_status: string;
-    current_recruitment_title: string | null;
-    current_recruitment_url: string | null;
-    application_url: string | null;
-    last_checked_at: string | null;
-    source_status: string;
-    failure_type: string | null;
-    published_opportunity_count: number;
-    notes: string;
-  };
-  const [query, setQuery] = useState("");
-  const [priority, setPriority] = useState("全部");
-  const [auditRows, setAuditRows] = useState<TargetAuditRow[]>([]);
-  const [auditProgress, setAuditProgress] = useState<InitialSyncProgress | null>(null);
-  const [auditRunning, setAuditRunning] = useState(false);
-  const [auditReport, setAuditReport] = useState<{ processed: number; currentRecruitment: number; upcoming: number; officialSourceFound: number; noCurrentRecruitment: number; accessFailed: number; sourceNotFound: number; needsReview: number; rawInserted: number; stagingInserted: number; formalAdded: number; duplicate: number; updated: number } | null>(null);
-  const sourceByOrganization = new Map(dataSourcesSeed.map((source) => [source.organizationName, source]));
-  const auditByOrganization = new Map(auditRows.map((row) => [row.organization_name, row]));
-  const visible = organizationsSeed.filter((organization) => {
-    const matchesQuery = !query.trim() || `${organization.name} ${organization.shortName} ${organization.industry}`.toLowerCase().includes(query.trim().toLowerCase());
-    return matchesQuery && (priority === "全部" || organization.priority === priority);
-  });
-  const counts = { P0: organizationsSeed.filter((item) => item.priority === "P0").length, P1: organizationsSeed.filter((item) => item.priority === "P1").length, P2: organizationsSeed.filter((item) => item.priority === "P2").length };
-  async function refreshAuditReport() {
-    const response = await fetch("/api/admin/target-audit/report");
-    const payload = await response.json() as { ok?: boolean; error?: string; progress?: InitialSyncProgress; rows?: TargetAuditRow[] };
-    if (!response.ok || !payload.ok) throw new Error(payload.error ?? "首批100家核验报告读取失败");
-    setAuditProgress(payload.progress ?? null);
-    setAuditRows(Array.isArray(payload.rows) ? payload.rows : []);
-    return payload.progress;
-  }
-  useEffect(() => { void refreshAuditReport().catch(() => undefined); }, []);
-  async function runTargetAudit() {
-    setAuditRunning(true);
-    try {
-      const directoryResponse = await fetch("/api/admin/source-directory", { method: "POST" });
-      const directoryPayload = await directoryResponse.json() as { ok?: boolean; error?: string };
-      if (!directoryResponse.ok || !directoryPayload.ok) throw new Error(directoryPayload.error ?? "首批目标单位来源登记失败");
-      let latest = auditProgress;
-      let totals = { processed: 0, currentRecruitment: 0, upcoming: 0, officialSourceFound: 0, noCurrentRecruitment: 0, accessFailed: 0, sourceNotFound: 0, needsReview: 0, rawInserted: 0, stagingInserted: 0, formalAdded: 0, duplicate: 0, updated: 0 };
-      for (let index = 0; index < 10; index += 1) {
-        const response = await fetch("/api/admin/initial-sync/batch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ scope: "target_100", batchSize: 20, batchName: `TARGET_100_BATCH_${index + 1}` }) });
-        const payload = await response.json() as { ok?: boolean; error?: string; processed?: number; after?: InitialSyncProgress; summary?: Partial<typeof totals> };
-        if (!response.ok || !payload.ok || !payload.after) throw new Error(payload.error ?? "首批100家核验执行失败");
-        latest = payload.after;
-        setAuditProgress(latest);
-        totals.processed += payload.processed ?? 0;
-        for (const key of Object.keys(totals) as Array<keyof typeof totals>) totals[key] += Number(payload.summary?.[key] ?? 0);
-        if (latest.notChecked === 0 || payload.processed === 0) break;
-      }
-      await refreshAuditReport();
-      setAuditReport(totals);
-      onNotify(latest?.notChecked === 0 ? "首批100家官方入口核验已完成，逐家状态已写入生产库" : `首批100家核验已继续执行，剩余 ${latest?.notChecked ?? "未知"} 家`);
-    } catch (error) {
-      window.alert(error instanceof Error ? error.message : "首批100家核验执行失败");
-    } finally {
-      setAuditRunning(false);
-    }
-  }
-  async function registerTargetUrl(row: TargetAuditRow) {
-    if (!row.source_id || !row.candidate_official_url) {
-      onNotify("该目标单位还没有可登记的官方招聘URL");
-      return;
-    }
-    try {
-      const response = await fetch("/api/admin/source-directory/actions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sourceId: row.source_id, action: "set_url", sourceUrl: row.candidate_official_url }) });
-      const payload = await response.json() as { ok?: boolean; error?: string };
-      if (!response.ok || !payload.ok) throw new Error(payload.error ?? "官方URL登记失败");
-      await refreshAuditReport();
-      onNotify(`已登记${row.organization_name}官方URL，现在可以发布官方入口`);
-    } catch (error) {
-      onNotify(error instanceof Error ? error.message : "官方URL登记失败");
-    }
-  }
-
-  async function requestTargetReview(row: TargetAuditRow) {
-    if (!row.source_id || !row.candidate_official_url) {
-      onNotify("该目标单位还没有可登记的官方招聘URL");
-      return;
-    }
-    try {
-      const setUrlResponse = await fetch("/api/admin/source-directory/actions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sourceId: row.source_id, action: "set_url", sourceUrl: row.candidate_official_url }) });
-      const setUrlPayload = await setUrlResponse.json() as { ok?: boolean; error?: string };
-      if (!setUrlResponse.ok || !setUrlPayload.ok) throw new Error(setUrlPayload.error ?? "官方URL登记失败");
-      const reviewResponse = await fetch("/api/admin/source-directory/actions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sourceId: row.source_id, action: "request_review" }) });
-      const reviewPayload = await reviewResponse.json() as { ok?: boolean; error?: string };
-      if (!reviewResponse.ok || !reviewPayload.ok) throw new Error(reviewPayload.error ?? "提交人工核验失败");
-      await refreshAuditReport();
-      onNotify(`已登记${row.organization_name}官方URL，并进入人工核验`);
-    } catch (error) {
-      onNotify(error instanceof Error ? error.message : "提交人工核验失败");
-    }
-  }
-
-  async function publishOfficialEntry(row: TargetAuditRow) {
-    if (!row.source_id || !row.registered_official_url || row.official_url_status !== "REGISTERED") {
-      onNotify("请先登记该单位的官方URL，再发布官方入口");
-      return;
-    }
-    try {
-      const response = await fetch("/api/admin/source-directory/actions", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ sourceId: row.source_id, action: "verify_and_publish", recruitmentLinkStatus: row.current_recruitment_status === "CURRENT_RECRUITMENT" ? "HAS_ACTIVE_RECRUITMENT" : row.current_recruitment_status === "UPCOMING" ? "UPCOMING_RECRUITMENT" : "OFFICIAL_ENTRY_ONLY" }),
-      });
-      const payload = await response.json() as { ok?: boolean; error?: string; summary?: { entriesCreated?: number; entriesUpdated?: number } };
-      if (!response.ok || !payload.ok) throw new Error(payload.error ?? "官方入口发布失败");
-      // 只更新当前目标单位行，不重新读取整张100家列表，保留筛选和滚动位置。
-      setAuditRows((currentRows) => currentRows.map((item) => item.organization_name === row.organization_name ? {
-        ...item,
-        official_url_status: "PUBLISHED",
-        official_confirmed: true,
-        manual_review_confirmed: true,
-        source_status: "VERIFIED",
-        official_recruitment_url: item.official_recruitment_url ?? item.registered_official_url,
-      } : item));
-      onNotify(`已确认发布${row.organization_name}官方招聘入口：新增 ${payload.summary?.entriesCreated ?? 0} 条；当前页面未刷新`);
-    } catch (error) {
-      onNotify(error instanceof Error ? error.message : "官方入口发布失败");
-    }
-  }
-  const statusLabelFor = (status: string) => ({ CURRENT_RECRUITMENT: "当前有招聘", UPCOMING: "即将开始", OFFICIAL_SOURCE_FOUND: "已找到官方入口", NO_CURRENT_RECRUITMENT: "当前无招聘", ACCESS_FAILED: "访问失败", SOURCE_NOT_FOUND: "未找到官方入口", NEEDS_REVIEW: "待人工复核", NOT_CHECKED: "未检查" } as Record<string, string>)[status] ?? status;
-  return <div className="admin-section target-embedded"><div className="admin-panel-heading"><div><span className="section-kicker">TARGET ORGANIZATIONS</span><h2>目标单位与官方入口</h2><p>在运营总览直接维护目标单位。打开官方招聘网站核对后，可逐家提交人工核验，再确认发布入口；目标名单本身不等于招聘岗位。</p></div><div className="admin-heading-actions"><a className="secondary-button" href="/api/admin/initial-sync/export?kind=target-100">下载逐家报告</a><button className="primary-button" disabled={auditRunning} onClick={runTargetAudit}>{auditRunning ? "100家官方核验执行中…" : "执行100家官方核验"} <span>→</span></button></div></div><div className="target-summary"><div><strong>{organizationsSeed.length}</strong><span>目标单位</span></div><div><strong>{counts.P0}</strong><span>P0首批调研</span></div><div><strong>{auditProgress?.completed ?? 0}</strong><span>已完成检查</span></div><div><strong>{auditProgress?.officialSourceFound ?? dataSourcesSeed.filter((item) => item.officialConfirmed).length}</strong><span>官方入口确认</span></div><div><strong>{auditProgress?.currentRecruitment ?? 0}</strong><span>当前有招聘</span></div><div><strong>{auditProgress?.notChecked ?? 100}</strong><span>未检查</span></div></div>{auditReport && <div className="coverage-batch-report"><div className="coverage-batch-note">本次实际处理 {auditReport.processed} 家：当前处理 {auditReport.currentRecruitment}、即将开始 {auditReport.upcoming}、官方入口 {auditReport.officialSourceFound}、当前无招聘 {auditReport.noCurrentRecruitment}、访问失败 {auditReport.accessFailed}、未找到官方入口 {auditReport.sourceNotFound}、待复核 {auditReport.needsReview}；raw {auditReport.rawInserted}、staging {auditReport.stagingInserted}、正式新增 {auditReport.formalAdded}、重复 {auditReport.duplicate}、更新 {auditReport.updated}。</div></div>}<div className="admin-filter-bar"><div className="admin-search"><span>⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索单位、简称或行业" /></div>{["全部", "P0", "P1", "P2"].map((item) => <button key={item} className={priority === item ? "active" : ""} onClick={() => setPriority(item)}>{item}</button>)}</div><div className="target-table"><div className="target-table-head"><span>单位</span><span>类型 / 行业</span><span>优先级</span><span>真实核验状态</span><span>企业官方招聘URL</span><span>操作</span></div>{visible.map((organization) => { const source = sourceByOrganization.get(organization.name); const audit = auditByOrganization.get(organization.name); const status = audit?.current_recruitment_status ?? "NOT_CHECKED"; const officialUrl = audit?.official_recruitment_url ?? source?.sourceUrl ?? null; const manuallyConfirmed = Boolean(audit?.manual_review_confirmed); const isReviewQueued = Boolean(audit?.manual_review_requested) && !manuallyConfirmed; const displayStatus = officialUrl && !manuallyConfirmed ? "NEEDS_REVIEW" : status; return <div className="target-table-row" key={organization.name}><span><strong>{organization.name}</strong><small>{organization.shortName}</small></span><span>{organization.organizationType}<small>{organization.industry}</small></span><span className={`priority-pill ${organization.priority.toLowerCase()}`}>{organization.priority}</span><span><b className={`source-status ${displayStatus === "CURRENT_RECRUITMENT" ? "verified" : "pending"}`}><i />{officialUrl && !manuallyConfirmed ? "待你审核" : statusLabelFor(displayStatus)}</b><small>{officialUrl && !manuallyConfirmed ? "请打开官网核对后提交" : (audit?.failure_type ?? (audit?.notes || source?.sourceStatus || "尚未执行"))}</small></span><span>{officialUrl ? <><a className="target-url-link" href={officialUrl} target="_blank" rel="noreferrer">打开官方招聘网站 ↗</a><small>{officialUrl}</small></> : <small>未登记官方URL</small>}</span><span className="target-actions">{officialUrl && audit && !manuallyConfirmed && !isReviewQueued && <button className="primary-button" onClick={() => requestTargetReview(audit)}>提交人工核验</button>}{officialUrl && audit && !manuallyConfirmed && isReviewQueued && <button className="primary-button" onClick={() => publishOfficialEntry(audit)}>确认发布入口</button>}{manuallyConfirmed && <span className="success-tag">已人工确认发布</span>}<button className="text-button" onClick={() => onNotify(officialUrl ? "请先打开官方招聘网站核对，提交人工核验后再确认发布入口" : "请先到来源管理补充官方招聘URL")}>核对说明</button></span></div>; })}</div></div>;
-}
 
 function BrandSettings({ brand, onSave, onNotify }: { brand: BrandConfig; onSave: (brand: BrandConfig) => void; onNotify: (message: string) => void }) {
   const [draft, setDraft] = useState<BrandConfig>(brand);
@@ -746,8 +606,7 @@ function AdminOverview({ projects, pendingReview, openTasks, onTab, onOpen, onNo
       <div><span>当前有招聘</span><strong>{sourceStats.activeRecruitment ?? 0}</strong><small>{sourceSummary}</small></div>
     </div>
     <button className="admin-review-callout" onClick={onReviewSources}><span className="review-callout-icon">!</span><span className="review-callout-copy"><strong>待人工核验队列</strong><small>{sourceStats.needsReview === undefined ? "正在读取来源状态…" : `${sourceStats.needsReview} 条来源尚未完成人工确认，暂不允许直接发布`}</small></span><b>进入处理 <span>→</span></b></button>
-    <div className="admin-process-banner"><div className="process-icon">⌁</div><div><strong>校招数据处理链路</strong><p>目标单位 → 官方招聘URL → 你打开核对 → 确认发布入口 → 前台招聘信息</p></div><span>不会自动覆盖已发布信息</span></div>
-    <TargetOrganizationDirectory onNotify={onNotify} />
+    <div className="admin-process-banner"><div className="process-icon">⌁</div><div><strong>校招数据处理链路</strong><p>来源目录 → 采集任务 → 待审核 → 前台招聘信息</p></div><span>不会自动覆盖已发布信息</span></div>
     <div className="admin-grid">
       <div className="surface admin-table"><div className="surface-heading"><div><span className="section-kicker">PROJECT MANAGEMENT</span><h3>最近更新的招聘项目</h3></div><button className="more-button" onClick={() => onTab("published")}>查看正式招聘 <span>→</span></button></div><div className="table-head"><span>项目</span><span>状态</span><span>来源</span><span>最近核验</span><span>操作</span></div>{projects.slice(0, 7).map((project) => <button className="table-row" key={project.id} onClick={() => onOpen(project)}><span className="table-project"><i className={`company-mark micro ${project.logoTone}`}>{project.shortName.slice(0, 1)}</i><span><strong>{project.title.replace("2027届", "")}</strong><small>{project.company} · {project.batch}</small></span></span><span className={`status-text ${project.status}`}>{project.displayType === "OFFICIAL_RECRUITMENT_ENTRY" ? "官方入口" : statusLabel[project.status]}</span><span className="source-cell">{project.sourceLevel}<small>{project.sourceName}</small></span><span className="verify-cell">{formatDate(project.verifiedAt)}</span><span className="row-more">•••</span></button>)}</div>
       <div className="admin-side"><div className="surface source-health"><div className="surface-heading"><div><span className="section-kicker">SOURCE HEALTH</span><h3>来源健康度</h3></div><span className="health-score">{healthScore}%</span></div>{sourceCounts.map(({ level, count }) => <div className="health-line" key={level}><span>{level} · 来源登记</span><b>{count}</b><i><em style={{ width: totalSources ? `${Math.round((count / totalSources) * 100)}%` : "0%" }} /></i></div>)}</div><div className="surface admin-shortcuts"><span className="section-kicker">QUICK ACTIONS</span><h3>下一步</h3><button onClick={() => onTab("pending-sources")}><span>!</span>处理待人工核验 <b>{sourceStats.needsReview ?? 0}</b></button><button onClick={() => onTab("review")}><span>✓</span>处理新发现 <b>→</b></button><button onClick={() => onTab("sources")}><span>◎</span>管理来源状态 <b>→</b></button><button onClick={() => onTab("imports")}><span>▤</span>导入招聘Excel <b>→</b></button><button onClick={() => onTab("corrections")}><span>✎</span>处理用户纠错 <b>→</b></button></div></div>

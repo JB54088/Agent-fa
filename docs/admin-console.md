@@ -83,7 +83,6 @@ const adminFeatures = {
 | `/api/admin/initial-sync` `/batch` `/export` `/progress` | 采集任务·全国覆盖 |
 | `/api/admin/incremental-sync` | 采集任务（每日增量） |
 | `/api/admin/monitoring-import` | 采集任务（监控母表 DOCX） |
-| `/api/admin/target-audit/report` | 总览的目标单位核验 |
 | `/api/admin/excel-import` | 数据导入 |
 | `/api/admin/activation-codes`（含 `[codeId]`） | 激活码管理（开关控制） |
 | `/api/cron/*`（4 个） | Worker 定时 + `CRON_SECRET` 手动触发 |
@@ -121,3 +120,19 @@ const adminFeatures = {
 1. **任务中心**：等运营多人协作时再打开，届时补 SLA 与负责人分配。
 2. **激活码管理开关**：`adminFeatures.membershipSales` 目前为 `false`，开始收费后再打开。
 3. **端点收敛**：`initial-sync` 的 `batch/export/progress` 三合一、`source-directory` 与其 `actions` 合并（需前后端一起改）。
+
+## 8. 「目标单位与官方入口」模块已下线
+
+运营总览里那块 100 家「目标单位与官方入口」面板已移除（该流程已被「来源目录 + 采集任务 + 待审核」取代）。
+
+| 处理 | 内容 |
+| --- | --- |
+| 已移除 | `TargetOrganizationDirectory` 组件、「执行 100 家官方核验」「下载逐家报告」入口 |
+| 已删除接口 | `/api/admin/target-audit/report`（移除后零调用） |
+| 已收敛 | `initial-sync/export` 去掉 `kind=target-100` 分支；`initial-sync/batch` 固定只跑常规监控批次（`scope` 参数不再接受 `target_100`） |
+| 保留 | `backend/db/seeds/organizations.ts`（100 家）与 `data-sources.ts`：**来源目录同步仍以它们为基础数据**，删除会让来源目录失去 100 家央企/重点企业 |
+| 保留 | 数据库里对应的 100 家机构与 138 条来源：面板移除不影响任何已发布数据 |
+| 保留 | `initial-sync/progress` 对 `?scope=target_100` 的兼容映射（历史链接仍能返回正确 mode，无 UI 入口） |
+
+> 注意：这份名单不是“可以随手删的数据”——它与来源目录共用。如果将来确实要放弃这 100 家，
+> 需要同时改「来源目录同步」的种子来源，并清理 `organizations` / `data_sources` 关联记录。

@@ -21,8 +21,9 @@ export async function POST(request: Request) {
   try {
     const adminId = await requireAdmin();
     if (!adminId) return NextResponse.json({ ok: false, error: "admin_authentication_required" }, { status: 403 });
-    const body = await request.json().catch(() => ({})) as { batchSize?: number; batchName?: string; scope?: "monitoring" | "target_100" };
-    const result = await runInitialSyncBatch({ adminId, batchSize: body.batchSize, batchName: body.batchName, scope: body.scope });
+    // 「目标单位 100 家核验」（scope=target_100）已下线，这里只跑常规监控批次。
+    const body = await request.json().catch(() => ({})) as { batchSize?: number; batchName?: string };
+    const result = await runInitialSyncBatch({ adminId, batchSize: body.batchSize, batchName: body.batchName, scope: "monitoring" });
     clearPublishedProjectsCache();
     return NextResponse.json(result);
   } catch (error) {
