@@ -1206,3 +1206,21 @@ export const opportunityMajorRules = pgTable("opportunity_major_rules", {
   createdBy: uuid("created_by").references(() => users.id),
   ...timestamps,
 }, (table) => [index("opportunity_major_rules_opportunity_idx").on(table.opportunityId), index("opportunity_major_rules_major_idx").on(table.majorId), index("opportunity_major_rules_discipline_idx").on(table.disciplineId)]);
+
+/**
+ * 信息复核队列：每日复核只产出任务，不直接覆盖已发布的招聘信息。
+ * reason 取值：DEADLINE_SOON（即将截止）、VERIFICATION_OVERDUE（超期未核验）、LINK_INVALID（官方页面异常）。
+ */
+export const verificationTasks = pgTable("verification_tasks", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  opportunityId: uuid("opportunity_id").notNull().references(() => opportunities.id),
+  reason: text("reason").notNull(),
+  status: text("status").default("open").notNull(),
+  priority: text("priority").default("medium").notNull(),
+  batch: text("batch"),
+  dueAt: timestamp("due_at", { withTimezone: true }),
+  note: text("note"),
+  resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  resolvedBy: uuid("resolved_by").references(() => users.id),
+  ...timestamps,
+}, (table) => [index("verification_tasks_status_idx").on(table.status, table.dueAt), index("verification_tasks_opportunity_idx").on(table.opportunityId, table.status)]);

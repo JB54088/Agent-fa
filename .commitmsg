@@ -1,0 +1,24 @@
+feat(admin): Phase 3 闭环——品牌配置落库、信息复核接后端、重试策略接线
+
+站点配置：
+- 新增 GET /api/site-config（公开只读）与 PUT /api/site-config（需管理员）
+- 品牌配置写入 system_configs.brand_config，并同步 legacy 的 site_name 键
+- 前台首屏后从接口加载品牌；移除浏览器 localStorage 品牌草稿（改名前旧草稿导致的名字回退问题一并消失）
+- 运营后台「保存配置」改为调用接口，带保存中状态与错误提示
+
+信息复核：
+- 新增 verification_tasks 表（迁移 0019）与 verificationTasks schema
+- POST /api/admin/verification/run：扫描已发布招聘，按 DEADLINE_SOON / VERIFICATION_OVERDUE / LINK_INVALID 产出任务，
+  同一招聘同一原因未关闭时去重；不覆盖已发布信息
+- GET|PATCH /api/admin/verification/queue：列出待处理任务，支持标记已核验 / 忽略
+- 前端「信息复核」面板改为读接口，KPI 与列表均来自数据库
+
+采集：
+- SafeSourceHttpClient 改用 nextRetryDecision() 统一判断重试（超时/5xx 最多一次，安全类失败转人工复核），
+  删除内联重试规则；repo-integrity 的 retry-policy 零引用断言转为通过
+
+工程：
+- tsconfig 打开 allowImportingTsExtensions（仓库本身大量使用 .ts 扩展名导入），前端类型错误 76 -> 65
+- 文档：docs/admin-console.md 增加 Phase 3 记录与实测表，docs/migrations.md 记录 0019
+
+验证：frontend 构建通过；61 个测试全部通过；接口实测 site-config 读写与鉴权、复核任务生成/队列/关闭均正常。

@@ -280,7 +280,7 @@ export default function AdminConsole({ projects: catalogProjects, brand, onBrand
 
     {tab === "published" && <>
       <AdminSegmented value={contentView} onChange={setContentView} options={[{ id: "publish", label: "发布管理" }, { id: "recheck", label: "再核验" }]} />
-      {contentView === "recheck" ? <VerificationPanel projects={catalogProjects} onNotify={onNotify} onOpen={onOpen} /> : <PublishedCenter onNotify={onNotify} />}
+      {contentView === "recheck" ? <VerificationPanel onNotify={onNotify} /> : <PublishedCenter onNotify={onNotify} />}
     </>}
 
     {tab === "corrections" && <CorrectionsCenter onNotify={onNotify} />}
@@ -296,7 +296,7 @@ export default function AdminConsole({ projects: catalogProjects, brand, onBrand
     </>}
 
     {tab === "imports" && <ImportPanel onDownload={downloadTemplate} onNotify={onNotify} onImported={async () => { await refreshReviewQueue(); setTab("review"); }} />}
-    {tab === "settings" && <BrandSettings brand={brand} onSave={(next) => { onBrandChange(next); onNotify("站点品牌配置已保存，前台已同步"); }} />}
+    {tab === "settings" && <BrandSettings brand={brand} onSave={onBrandChange} onNotify={onNotify} />}
     {adminFeatures.membershipSales && tab === "activation-codes" && <ActivationCodesPanel onNotify={onNotify} />}
     {adminFeatures.taskCenter && tab === "tasks" && <TaskCenter tasks={tasksState} onClaim={claimTask} onComplete={completeTask} />}
   </>;
@@ -693,9 +693,34 @@ function TargetOrganizationDirectory({ onNotify }: { onNotify: (message: string)
   return <div className="admin-section target-embedded"><div className="admin-panel-heading"><div><span className="section-kicker">TARGET ORGANIZATIONS</span><h2>目标单位与官方入口</h2><p>在运营总览直接维护目标单位。打开官方招聘网站核对后，可逐家提交人工核验，再确认发布入口；目标名单本身不等于招聘岗位。</p></div><div className="admin-heading-actions"><a className="secondary-button" href="/api/admin/initial-sync/export?kind=target-100">下载逐家报告</a><button className="primary-button" disabled={auditRunning} onClick={runTargetAudit}>{auditRunning ? "100家官方核验执行中…" : "执行100家官方核验"} <span>→</span></button></div></div><div className="target-summary"><div><strong>{organizationsSeed.length}</strong><span>目标单位</span></div><div><strong>{counts.P0}</strong><span>P0首批调研</span></div><div><strong>{auditProgress?.completed ?? 0}</strong><span>已完成检查</span></div><div><strong>{auditProgress?.officialSourceFound ?? dataSourcesSeed.filter((item) => item.officialConfirmed).length}</strong><span>官方入口确认</span></div><div><strong>{auditProgress?.currentRecruitment ?? 0}</strong><span>当前有招聘</span></div><div><strong>{auditProgress?.notChecked ?? 100}</strong><span>未检查</span></div></div>{auditReport && <div className="coverage-batch-report"><div className="coverage-batch-note">本次实际处理 {auditReport.processed} 家：当前处理 {auditReport.currentRecruitment}、即将开始 {auditReport.upcoming}、官方入口 {auditReport.officialSourceFound}、当前无招聘 {auditReport.noCurrentRecruitment}、访问失败 {auditReport.accessFailed}、未找到官方入口 {auditReport.sourceNotFound}、待复核 {auditReport.needsReview}；raw {auditReport.rawInserted}、staging {auditReport.stagingInserted}、正式新增 {auditReport.formalAdded}、重复 {auditReport.duplicate}、更新 {auditReport.updated}。</div></div>}<div className="admin-filter-bar"><div className="admin-search"><span>⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索单位、简称或行业" /></div>{["全部", "P0", "P1", "P2"].map((item) => <button key={item} className={priority === item ? "active" : ""} onClick={() => setPriority(item)}>{item}</button>)}</div><div className="target-table"><div className="target-table-head"><span>单位</span><span>类型 / 行业</span><span>优先级</span><span>真实核验状态</span><span>企业官方招聘URL</span><span>操作</span></div>{visible.map((organization) => { const source = sourceByOrganization.get(organization.name); const audit = auditByOrganization.get(organization.name); const status = audit?.current_recruitment_status ?? "NOT_CHECKED"; const officialUrl = audit?.official_recruitment_url ?? source?.sourceUrl ?? null; const manuallyConfirmed = Boolean(audit?.manual_review_confirmed); const isReviewQueued = Boolean(audit?.manual_review_requested) && !manuallyConfirmed; const displayStatus = officialUrl && !manuallyConfirmed ? "NEEDS_REVIEW" : status; return <div className="target-table-row" key={organization.name}><span><strong>{organization.name}</strong><small>{organization.shortName}</small></span><span>{organization.organizationType}<small>{organization.industry}</small></span><span className={`priority-pill ${organization.priority.toLowerCase()}`}>{organization.priority}</span><span><b className={`source-status ${displayStatus === "CURRENT_RECRUITMENT" ? "verified" : "pending"}`}><i />{officialUrl && !manuallyConfirmed ? "待你审核" : statusLabelFor(displayStatus)}</b><small>{officialUrl && !manuallyConfirmed ? "请打开官网核对后提交" : (audit?.failure_type ?? (audit?.notes || source?.sourceStatus || "尚未执行"))}</small></span><span>{officialUrl ? <><a className="target-url-link" href={officialUrl} target="_blank" rel="noreferrer">打开官方招聘网站 ↗</a><small>{officialUrl}</small></> : <small>未登记官方URL</small>}</span><span className="target-actions">{officialUrl && audit && !manuallyConfirmed && !isReviewQueued && <button className="primary-button" onClick={() => requestTargetReview(audit)}>提交人工核验</button>}{officialUrl && audit && !manuallyConfirmed && isReviewQueued && <button className="primary-button" onClick={() => publishOfficialEntry(audit)}>确认发布入口</button>}{manuallyConfirmed && <span className="success-tag">已人工确认发布</span>}<button className="text-button" onClick={() => onNotify(officialUrl ? "请先打开官方招聘网站核对，提交人工核验后再确认发布入口" : "请先到来源管理补充官方招聘URL")}>核对说明</button></span></div>; })}</div></div>;
 }
 
-function BrandSettings({ brand, onSave }: { brand: BrandConfig; onSave: (brand: BrandConfig) => void }) {
+function BrandSettings({ brand, onSave, onNotify }: { brand: BrandConfig; onSave: (brand: BrandConfig) => void; onNotify: (message: string) => void }) {
   const [draft, setDraft] = useState<BrandConfig>(brand);
-  return <div className="admin-section"><div className="admin-panel-heading"><div><span className="section-kicker">SYSTEM CONFIGURATION</span><h2>站点品牌配置</h2><p>名称、Logo、首页标题和宣传文案通过配置管理，保存后同步到前台。</p></div><span className="safe-collection-badge">默认值可随时恢复</span></div><div className="brand-settings"><div className="surface brand-settings-card"><span className="section-kicker">BRAND SETTINGS</span><h3>产品对外信息</h3><p>当前版本先保存为本地草稿，正式环境由 system_configs 表持久化。</p><div className="brand-form-grid"><label className="field"><span>产品名称</span><input value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label><label className="field"><span>Logo文字</span><input value={draft.logoText} onChange={(event) => setDraft({ ...draft, logoText: event.target.value })} maxLength={3} /></label><label className="field"><span>当前服务届别</span><input value={draft.edition} onChange={(event) => setDraft({ ...draft, edition: event.target.value })} /></label><label className="field"><span>首页主标题</span><input value={draft.homeTitle} onChange={(event) => setDraft({ ...draft, homeTitle: event.target.value })} /></label><label className="field"><span>首页副标题 / 宣传文案</span><textarea value={draft.homeSubtitle} onChange={(event) => setDraft({ ...draft, homeSubtitle: event.target.value })} /></label><label className="field"><span>平台免责声明</span><textarea value={draft.disclaimer} onChange={(event) => setDraft({ ...draft, disclaimer: event.target.value })} /></label></div><div className="brand-form-actions"><button className="secondary-button" onClick={() => setDraft(siteConfig)}>恢复默认</button><button className="primary-button" onClick={() => onSave(draft)}>保存配置 <span>✓</span></button></div></div><div className="brand-preview"><span>LIVE PREVIEW</span><div className="preview-logo">{draft.logoText}</div><h3>{draft.homeTitle}</h3><p>{draft.homeSubtitle}</p><div className="config-row"><span>站点名称</span><strong>{draft.name}</strong></div><div className="config-row"><span>当前版本</span><strong>{draft.edition}</strong></div><div className="config-row"><span>数据策略</span><strong>真实数据 · 官方来源 + 人工核验</strong></div></div></div></div>;
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  async function save() {
+    setSaving(true);
+    setError("");
+    try {
+      const response = await fetch("/api/site-config", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ brand: draft }),
+      });
+      const payload = await response.json().catch(() => ({})) as { ok?: boolean; brand?: BrandConfig; error?: string };
+      if (!response.ok || !payload.ok || !payload.brand) throw new Error(payload.error ?? "站点配置保存失败");
+      setDraft(payload.brand);
+      onSave(payload.brand);
+      onNotify("站点配置已保存到数据库，前台已同步");
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : "站点配置保存失败";
+      setError(message);
+      onNotify(message);
+    } finally {
+      setSaving(false);
+    }
+  }
+  return <div className="admin-section"><div className="admin-panel-heading"><div><span className="section-kicker">SYSTEM CONFIGURATION</span><h2>站点品牌配置</h2><p>名称、Logo、首页标题和宣传文案通过配置管理，保存后同步到前台。</p></div><span className="safe-collection-badge">默认值可随时恢复</span></div><div className="brand-settings"><div className="surface brand-settings-card"><span className="section-kicker">BRAND SETTINGS</span><h3>产品对外信息</h3><p>保存后写入数据库 system_configs，前台立即生效。</p><div className="brand-form-grid"><label className="field"><span>产品名称</span><input value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label><label className="field"><span>Logo文字</span><input value={draft.logoText} onChange={(event) => setDraft({ ...draft, logoText: event.target.value })} maxLength={3} /></label><label className="field"><span>当前服务届别</span><input value={draft.edition} onChange={(event) => setDraft({ ...draft, edition: event.target.value })} /></label><label className="field"><span>首页主标题</span><input value={draft.homeTitle} onChange={(event) => setDraft({ ...draft, homeTitle: event.target.value })} /></label><label className="field"><span>首页副标题 / 宣传文案</span><textarea value={draft.homeSubtitle} onChange={(event) => setDraft({ ...draft, homeSubtitle: event.target.value })} /></label><label className="field"><span>平台免责声明</span><textarea value={draft.disclaimer} onChange={(event) => setDraft({ ...draft, disclaimer: event.target.value })} /></label></div><div className="brand-form-actions">{error && <span className="danger-copy">{error}</span>}<button className="secondary-button" onClick={() => setDraft(siteConfig)}>恢复默认</button><button className="primary-button" onClick={() => void save()} disabled={saving}>{saving ? "保存中…" : "保存配置"} <span>✓</span></button></div></div><div className="brand-preview"><span>LIVE PREVIEW</span><div className="preview-logo">{draft.logoText}</div><h3>{draft.homeTitle}</h3><p>{draft.homeSubtitle}</p><div className="config-row"><span>站点名称</span><strong>{draft.name}</strong></div><div className="config-row"><span>当前版本</span><strong>{draft.edition}</strong></div><div className="config-row"><span>数据策略</span><strong>真实数据 · 官方来源 + 人工核验</strong></div></div></div></div>;
 }
 
 function AdminOverview({ projects, pendingReview, openTasks, onTab, onOpen, onNotify, onReviewSources }: { projects: Project[]; pendingReview: number; openTasks: number; onTab: (tab: AdminTab) => void; onOpen: (project: Project) => void; onNotify: (message: string) => void; onReviewSources: () => void }) {
@@ -1369,12 +1394,111 @@ function ImportPanel({ onDownload, onNotify, onImported }: { onDownload: () => v
   </div>;
 }
 
-function VerificationPanel({ projects, onNotify, onOpen }: { projects: Project[]; onNotify: (message: string) => void; onOpen: (project: Project) => void }) {
-  const items = useMemo(() => projects.filter((project) => ["ending", "recruiting", "upcoming"].includes(project.status)).slice(0, 8), [projects]);
-  const endingCount = projects.filter((project) => project.status === "ending").length;
-  const verificationCount = projects.filter((project) => project.officialPageStatus === "待复核").length;
-  const linkIssueCount = projects.filter((project) => project.officialPageStatus === "无法访问").length;
-  return <div className="admin-section"><div className="admin-panel-heading"><div><span className="section-kicker">VERIFICATION CONTROL</span><h2>信息复核</h2><p>异常只创建复核任务，不直接覆盖已发布招聘信息。</p></div><button className="primary-button" onClick={() => onNotify("已创建今日信息复核批次")}>运行每日复核 <span>↻</span></button></div><div className="verification-alerts"><div><span>即将截止</span><strong>{endingCount}</strong><small>7天内需要关注</small></div><div><span>待核验</span><strong>{verificationCount}</strong><small>需要人工打开确认</small></div><div><span>链接异常</span><strong>{linkIssueCount}</strong><small>需要人工打开确认</small></div><div><span>页面变化</span><strong>0</strong><small>暂无变化事件</small></div></div>{items.length ? <div className="surface verification-table"><div className="verification-row verification-head"><span>招聘项目</span><span>当前状态</span><span>最近核验</span><span>官方页面</span><span>下次核验</span><span>操作</span></div>{items.map((project) => { const needsReview = project.officialPageStatus === "待复核"; return <div className="verification-row" key={project.id}><span><strong>{project.title}</strong><small>{project.company} · {project.sourceLevel}来源</small></span><span className={`verification-state ${needsReview ? "warning" : "verified"}`}>{needsReview ? "待复核" : "已核验"}</span><span>{formatDate(project.verifiedAt)}</span><span className={needsReview ? "danger-copy" : "success-copy"}>{needsReview ? "需要人工确认" : "可访问"}</span><span>{needsReview ? "待安排" : "按频率"}</span><span><button className="text-button" onClick={() => { onOpen(project); onNotify("已打开招聘详情，请完成官方页面复核"); }}>打开</button><button className="text-button" onClick={() => onNotify("复核结果已记录，原始数据未被覆盖")}>核验</button></span></div>; })}</div> : <div className="surface empty-state"><h3>暂无复核记录</h3><p>每日检查发现异常后，会在这里创建管理员复核任务。</p></div>}</div>;
+type VerificationQueueItem = {
+  id: string;
+  opportunityId: string;
+  reason: "DEADLINE_SOON" | "VERIFICATION_OVERDUE" | "LINK_INVALID";
+  status: string;
+  priority: string;
+  batch: string | null;
+  note: string | null;
+  dueAt: string | null;
+  createdAt: string;
+  title: string;
+  organizationName: string;
+  deadlineAt: string | null;
+  lastVerifiedAt: string | null;
+  officialPageStatus: string;
+  officialAnnouncementUrl: string | null;
+  officialApplicationUrl: string | null;
+};
+
+type VerificationCounts = { total: number; deadlineSoon: number; verificationOverdue: number; linkInvalid: number; pageChanged: number };
+
+const VERIFICATION_REASON_LABEL: Record<string, string> = {
+  DEADLINE_SOON: "即将截止",
+  VERIFICATION_OVERDUE: "超期未核验",
+  LINK_INVALID: "官方页面异常",
+};
+
+const PAGE_STATUS_LABEL: Record<string, string> = {
+  unknown: "未核验",
+  accessible: "可访问",
+  unreachable: "无法访问",
+  redirected: "已跳转",
+  blocked: "被拦截",
+  expired: "已过期",
+};
+
+function VerificationPanel({ onNotify }: { onNotify: (message: string) => void }) {
+  const [items, setItems] = useState<VerificationQueueItem[]>([]);
+  const [counts, setCounts] = useState<VerificationCounts>({ total: 0, deadlineSoon: 0, verificationOverdue: 0, linkInvalid: 0, pageChanged: 0 });
+  const [loading, setLoading] = useState(true);
+  const [running, setRunning] = useState(false);
+  const [busyId, setBusyId] = useState("");
+  const [error, setError] = useState("");
+
+  const refresh = useCallback(async () => {
+    try {
+      const response = await fetch("/api/admin/verification/queue", { cache: "no-store" });
+      const payload = await response.json().catch(() => ({})) as { ok?: boolean; items?: VerificationQueueItem[]; counts?: VerificationCounts; error?: string };
+      if (!response.ok || !payload.ok) throw new Error(payload.error ?? "复核队列读取失败");
+      setItems(payload.items ?? []);
+      setCounts(payload.counts ?? { total: 0, deadlineSoon: 0, verificationOverdue: 0, linkInvalid: 0, pageChanged: 0 });
+      setError("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "复核队列读取失败");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void refresh(); }, [refresh]);
+
+  async function runReview() {
+    setRunning(true);
+    setError("");
+    try {
+      const response = await fetch("/api/admin/verification/run", { method: "POST" });
+      const payload = await response.json().catch(() => ({})) as { ok?: boolean; created?: number; scanned?: number; error?: string };
+      if (!response.ok || !payload.ok) throw new Error(payload.error ?? "运行每日复核失败");
+      await refresh();
+      onNotify(`复核完成：扫描 ${payload.scanned ?? 0} 条已发布招聘，新增 ${payload.created ?? 0} 条待复核任务`);
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : "运行每日复核失败";
+      setError(message);
+      onNotify(message);
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  async function resolve(id: string, status: "resolved" | "dismissed") {
+    setBusyId(id);
+    try {
+      const response = await fetch("/api/admin/verification/queue", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id, status }),
+      });
+      const payload = await response.json().catch(() => ({})) as { ok?: boolean; error?: string };
+      if (!response.ok || !payload.ok) throw new Error(payload.error ?? "复核任务更新失败");
+      setItems((current) => current.filter((item) => item.id !== id));
+      setCounts((current) => ({ ...current, total: Math.max(0, current.total - 1) }));
+      onNotify(status === "resolved" ? "已标记为已核验，原始数据未被覆盖" : "已忽略该复核任务");
+    } catch (cause) {
+      onNotify(cause instanceof Error ? cause.message : "复核任务更新失败");
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  return <div className="admin-section">
+    <div className="admin-panel-heading"><div><span className="section-kicker">VERIFICATION CONTROL</span><h2>信息复核</h2><p>每日复核只产出复核任务，不直接覆盖已发布招聘信息。</p></div><button className="primary-button" onClick={() => void runReview()} disabled={running}>{running ? "复核中…" : "运行每日复核"} <span>↻</span></button></div>
+    <div className="verification-alerts"><div><span>即将截止</span><strong>{counts.deadlineSoon}</strong><small>7天内需要关注</small></div><div><span>待核验</span><strong>{counts.verificationOverdue}</strong><small>超过30天未核验</small></div><div><span>链接异常</span><strong>{counts.linkInvalid}</strong><small>需要人工打开确认</small></div><div><span>页面变化</span><strong>{counts.pageChanged}</strong><small>暂无变化事件</small></div></div>
+    {error && <p className="danger-copy">{error}</p>}
+    {loading ? <div className="surface empty-state"><h3>正在读取复核队列</h3><p>队列来自数据库中的 verification_tasks 表。</p></div> : items.length ? <div className="surface verification-table"><div className="verification-row verification-head"><span>招聘项目</span><span>复核原因</span><span>最近核验</span><span>官方页面</span><span>截止 / 到期</span><span>操作</span></div>{items.map((item) => <div className="verification-row" key={item.id}><span><strong>{item.title}</strong><small>{item.organizationName}</small></span><span className={`verification-state ${item.priority === "high" ? "warning" : "verified"}`}>{VERIFICATION_REASON_LABEL[item.reason] ?? item.reason}</span><span>{item.lastVerifiedAt ? formatDate(item.lastVerifiedAt) : "从未核验"}</span><span className={item.reason === "LINK_INVALID" ? "danger-copy" : "success-copy"}>{PAGE_STATUS_LABEL[item.officialPageStatus] ?? item.officialPageStatus}</span><span>{(item.dueAt ?? item.deadlineAt) ? formatDate(String(item.dueAt ?? item.deadlineAt)) : "待安排"}</span><span>{item.officialAnnouncementUrl && <a className="text-button" href={item.officialAnnouncementUrl} target="_blank" rel="noreferrer">打开官方页面</a>}<button className="text-button" disabled={busyId === item.id} onClick={() => void resolve(item.id, "resolved")}>已核验</button><button className="text-button" disabled={busyId === item.id} onClick={() => void resolve(item.id, "dismissed")}>忽略</button></span></div>)}</div> : <div className="surface empty-state"><h3>暂无待复核任务</h3><p>点击“运行每日复核”，系统会扫描已发布招聘并生成待复核任务。</p></div>}
+  </div>;
 }
 
 function TaskCenter({ tasks, onClaim, onComplete }: { tasks: AdminTask[]; onClaim: (task: AdminTask) => void; onComplete: (task: AdminTask) => void }) {

@@ -28,6 +28,7 @@ npm run db:baseline    # 已有库补迁移记录（见第 4 节）
    运行时再靠 `ensure*` 代码补建。现在统一进 `0018_schema_alignment.sql`。
 5. **来源池导入脚本用了不存在的列**：`import-source-pool.ts` 往 `data_sources.last_verified_at` 写值，该列在 schema 里并不存在
    （正确列是 `pool_last_verified_at`），导致 `npm run source-pool:import` 直接失败。已修正。
+6. **`0019_verification_queue.sql`**：新增 `verification_tasks` 表，承载「信息复核」队列（每日复核产出任务，人工处理后才改动招聘信息）。
 
 ## 3. 全新数据库
 

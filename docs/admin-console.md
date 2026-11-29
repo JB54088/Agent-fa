@@ -91,10 +91,33 @@ const adminFeatures = {
 真正可收敛的候选（需前后端一起改，暂未动）：`initial-sync` 的 `batch/export/progress` 三个端点可并成一个带 `action` 参数的路由；
 `source-directory` 的多 mode 与 `source-directory/actions` 可合成一个 actions 路由。
 
-## 6. 后续待办（未做）
+## 6. Phase 3 已完成（闭环与补完半成品）
 
-1. **站点配置真正持久化**：目前只写浏览器 `localStorage`，换设备/清缓存即丢；应写入 `system_configs` 并提供读取接口。
-2. **信息复核接后端**：现在「运行每日复核」只弹提示，未真正触发任务；需要产出复核队列并落库。
-3. **重试策略未接线**：`backend/lib/collection/retry-policy.ts` 没有任何生产代码引用（`tests/debug/repo-integrity` 仍报此缺陷），
-   要么让 `SafeSourceHttpClient` 使用它，要么删掉这个模块并同步文档。
-4. **任务中心**：等运营多人协作时再打开，届时补 SLA 与负责人分配。
+1. **站点配置真正落库**：新增 `GET /api/site-config`（公开只读）与 `PUT /api/site-config`（需管理员），
+   配置写入 `system_configs.brand_config`，同时兼容更新 `site_name` 键。前台在首屏后拉取数据库配置，
+   浏览器不再持久化品牌草稿；运营后台「保存配置」会校验并落库，失败时给出错误提示而不是静默成功。
+2. **信息复核接后端**：新增 `verification_tasks` 表（迁移 `0019`）与两个端点
+   `POST /api/admin/verification/run`（扫描已发布招聘，产出 `DEADLINE_SOON` / `VERIFICATION_OVERDUE` / `LINK_INVALID` 三类任务，按「同一招聘 + 同一原因未关闭」去重）、
+   `GET|PATCH /api/admin/verification/queue`（列出待处理任务，标记已核验 / 忽略）。
+   复核只产出任务，不会自动覆盖已发布信息；前端「信息复核」面板改为读接口，KPI 与列表都来自数据库。
+3. **重试策略接线**：`SafeSourceHttpClient` 不再用内联重试规则，改由 `nextRetryDecision()` 统一判断
+   （超时 / 5xx 最多重试一次，安全类失败直接转人工复核），`tests/debug/repo-integrity` 的“零引用”断言已通过。
+4. **顺带修好类型检查**：`tsconfig` 打开 `allowImportingTsExtensions`，消除仓库既有的 `.ts` 扩展名导入报错；
+   `frontend` 类型错误从 76 条降到 65 条，且改动文件零错误。
+
+实测记录：
+
+| 场景 | 结果 |
+| --- | --- |
+| `GET /api/site-config`（保存前） | 返回代码默认品牌，`source: default` |
+| `PUT /api/site-config`（管理员） | 200，写入 `system_configs`；再次 GET 返回数据库配置 |
+| `PUT /api/site-config`（未登录） | 403 `admin_authentication_required` |
+| `POST /api/admin/verification/run` | `scanned: 2`，按条件生成任务（回拨核验时间后生成 1 条 `VERIFICATION_OVERDUE`） |
+| `GET /api/admin/verification/queue` | 返回任务明细（标题、单位、原因、官方页面状态、链接） |
+| `PATCH` 标记已核验 | 200，队列清空 |
+
+## 7. 后续待办（未做）
+
+1. **任务中心**：等运营多人协作时再打开，届时补 SLA 与负责人分配。
+2. **激活码管理开关**：`adminFeatures.membershipSales` 目前为 `false`，开始收费后再打开。
+3. **端点收敛**：`initial-sync` 的 `batch/export/progress` 三合一、`source-directory` 与其 `actions` 合并（需前后端一起改）。

@@ -60,19 +60,24 @@ const trackerDefaults: Record<string, { status: ApplicationStatus; note: string 
 const personalTaskDefaults: PersonalTask[] = [];
 const personalTaskStorageKey = "radar-personal-tasks-v2";
 
-/**
- * 品牌配置会保存在浏览器本地。改过产品名之后，旧草稿会把旧名字一直带回来，
- * 所以这里带一个版本号：版本不匹配就丢弃旧草稿，回落到代码里的 siteConfig。
- */
-const brandStorageKey = "radar-brand-config";
-const brandStorageVersion = 2;
-
-function readStoredBrand(): BrandConfig {
-  const stored = readLocalStorage<BrandConfig & { storageVersion?: number }>(brandStorageKey, {
-    ...siteConfig,
-    storageVersion: brandStorageVersion,
-  });
-  return stored.storageVersion === brandStorageVersion ? stored : siteConfig;
+/** 把接口返回的品牌配置合并到代码默认值上，缺字段或类型不对时用默认值兜底。 */
+function mergeBrandConfig(input: unknown): BrandConfig {
+  const raw = (input && typeof input === "object" ? input : {}) as Partial<Record<keyof BrandConfig, unknown>>;
+  const text = (key: keyof BrandConfig, fallback: string, maxLength = 200) => {
+    const value = raw[key];
+    return typeof value === "string" && value.trim() ? value.trim().slice(0, maxLength) : fallback;
+  };
+  const cutoff = Number(raw.cutoffDays);
+  return {
+    name: text("name", siteConfig.name, 40),
+    logoText: text("logoText", siteConfig.logoText, 3),
+    edition: text("edition", siteConfig.edition, 20),
+    homeTitle: text("homeTitle", siteConfig.homeTitle, 60),
+    homeSubtitle: text("homeSubtitle", siteConfig.homeSubtitle, 160),
+    marketingCopy: text("marketingCopy", siteConfig.marketingCopy, 240),
+    disclaimer: text("disclaimer", siteConfig.disclaimer, 300),
+    cutoffDays: Number.isFinite(cutoff) && cutoff > 0 && cutoff <= 90 ? Math.round(cutoff) : siteConfig.cutoffDays,
+  };
 }
 
 function readLocalStorage<T>(key: string, fallback: T): T {
@@ -201,7 +206,6 @@ export default function Home({ initialView = "home" }: { initialView?: RadarView
       setFavoriteIds(readLocalStorage("radar-favorites", []));
       setTrackers(readLocalStorage("radar-trackers", trackerDefaults));
       setPersonalTasks(readLocalStorage(personalTaskStorageKey, personalTaskDefaults));
-      setBrand(readStoredBrand());
       setStorageReady(true);
     }, 0);
     return () => window.clearTimeout(loadStoredPreferences);
@@ -263,11 +267,23 @@ export default function Home({ initialView = "home" }: { initialView?: RadarView
       window.localStorage.setItem("radar-favorites", JSON.stringify(favoriteIds));
       window.localStorage.setItem("radar-trackers", JSON.stringify(trackers));
       window.localStorage.setItem(personalTaskStorageKey, JSON.stringify(personalTasks));
-      window.localStorage.setItem(brandStorageKey, JSON.stringify({ ...brand, storageVersion: brandStorageVersion }));
     } catch {
       // Local storage is limited to non-authoritative UI preferences until account APIs are connected.
     }
-  }, [favoriteIds, trackers, personalTasks, brand, storageReady]);
+  }, [favoriteIds, trackers, personalTasks, storageReady]);
+
+  // 品牌配置以数据库为准（system_configs），浏览器只做首次渲染的默认值兜底。
+  useEffect(() => {
+    let active = true;
+    fetch("/api/site-config", { cache: "no-store" })
+      .then((response) => response.ok ? response.json() as Promise<{ ok?: boolean; brand?: unknown }> : null)
+      .then((payload) => {
+        if (!active || !payload?.ok || !payload.brand) return;
+        setBrand(mergeBrandConfig(payload.brand));
+      })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     let active = true;

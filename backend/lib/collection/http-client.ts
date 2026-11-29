@@ -1,4 +1,14 @@
 import type { SourceAuditRecord } from "./types";
+import { nextRetryDecision, type CollectionFailure } from "./retry-policy.ts";
+
+/**
+ * 把一次失败交给统一重试策略判断，避免每个采集客户端各写一套内联规则。
+ * 返回值含义见 retry-policy.ts：SUCCESS / RETRY_ONCE / NEEDS_REVIEW / SKIP。
+ */
+function retryDecisionFor(failure: CollectionFailure, attemptsMade: number, maxRetries: number) {
+  const decision = nextRetryDecision(failure, attemptsMade);
+  return decision === "RETRY_ONCE" && attemptsMade < maxRetries ? decision : decision === "RETRY_ONCE" ? ("SKIP" as const) : decision;
+}
 
 export type SafeHttpPolicy = {
   timeoutMs: number;
@@ -138,12 +148,13 @@ export class SafeSourceHttpClient {
         if (response.status === 403) throw new SourceRequestError("来源返回403，已停止本次任务", "HTTP_403", 403);
         if (response.status === 429) throw new SourceRequestError("来源返回429，已停止本次任务并延长下次检查", "HTTP_429", 429);
         if (!response.ok) {
-          if (attempt < this.policy.maxRetries && response.status >= 500) {
+          const decision = retryDecisionFor("502", attempt, this.policy.maxRetries);
+          if (decision === "RETRY_ONCE") {
             attempt += 1;
             await new Promise((resolve) => setTimeout(resolve, this.policy.retryBackoffMs * attempt));
             continue;
           }
-          throw new SourceRequestError(`来源返回HTTP ${response.status}`, "NETWORK_ERROR", response.status, response.status >= 500);
+          throw new SourceRequestError(`来源返回HTTP ${response.status}`, "NETWORK_ERROR", response.status, decision === "NEEDS_REVIEW" || response.status >= 500);
         }
         const declaredLength = Number(response.headers.get("content-length") ?? 0);
         if (declaredLength > this.policy.maxResponseBytes) throw new SourceRequestError("响应体超过大小限制", "RESPONSE_TOO_LARGE", response.status);
@@ -153,13 +164,15 @@ export class SafeSourceHttpClient {
       } catch (error) {
         if (error instanceof SourceRequestError) throw error;
         if (context.signal?.aborted) throw new SourceRequestError("采集任务已取消", "TIMEOUT");
-        if (error instanceof DOMException && error.name === "AbortError") throw new SourceRequestError("来源请求超时", "TIMEOUT", undefined, true);
-        if (attempt < this.policy.maxRetries) {
+        const timeoutFailure = error instanceof DOMException && error.name === "AbortError";
+        const decision = retryDecisionFor(timeoutFailure ? "TIMEOUT" : "OTHER", attempt, this.policy.maxRetries);
+        if (decision === "RETRY_ONCE") {
           attempt += 1;
           await new Promise((resolve) => setTimeout(resolve, this.policy.retryBackoffMs * attempt));
           continue;
         }
-        throw new SourceRequestError("来源网络请求失败", "NETWORK_ERROR", undefined, true);
+        if (timeoutFailure) throw new SourceRequestError("来源请求超时", "TIMEOUT", undefined, decision === "NEEDS_REVIEW");
+        throw new SourceRequestError("来源网络请求失败", "NETWORK_ERROR", undefined, decision === "NEEDS_REVIEW");
       } finally {
         clearTimeout(timeout);
       }
