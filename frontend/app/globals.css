@@ -899,3 +899,11 @@ kbd { padding: 4px 6px; color: #a5b1b3; background: #f6f8f8; border: 1px solid #
 .external-icon { display: grid; place-items: center; }
 .published-table .published-admin-row > span:last-child { position: sticky; right: 0; z-index: 2; background: #fff; }
 @media (max-width: 680px) { .published-admin-row > span:last-child { position: static !important; background: transparent; } }
+
+/* 求职资料：整行字段、字段说明、地区/意向类型多选 chip */
+.field-wide { grid-column: 1 / -1; display: grid; gap: 7px; margin-top: 15px; }
+.field-wide > span { color: #849497; font-size: 10px; }
+.field-hint { margin-left: 6px; color: #a4b0b1; font-size: 9px; font-weight: 400; }
+.profile-region-picker { margin-top: 14px; }
+.region-picker button:disabled { cursor: not-allowed; opacity: .55; }
+@media (max-width: 680px) { .field-wide { margin-top: 12px; }.region-picker button { min-height: 36px; padding: 8px 12px; font-size: 11px; } }

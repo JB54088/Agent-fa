@@ -545,6 +545,9 @@ export const userProfiles = pgTable("user_profiles", {
   otherMajor: text("other_major"),
   pendingMajorText: text("pending_major_text"),
   majorSelectionStatus: text("major_selection_status").default("unselected").notNull(),
+  displayName: text("display_name"),
+  // 用 jsonb 存城市列表：Neon HTTP 驱动读不回 text[]（见迁移 0022 注释）
+  regions: jsonb("regions").$type<string[]>().default([]).notNull(),
   acceptNationwide: boolean("accept_nationwide").default(false).notNull(),
   acceptAnyMajor: boolean("accept_any_major").default(false).notNull(),
   preferenceTypes: jsonb("preference_types").$type<string[]>().default([]).notNull(),

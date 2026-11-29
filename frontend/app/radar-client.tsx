@@ -42,6 +42,8 @@ type UserProfile = {
   regions: string[];
   nationwide: boolean;
   acceptAnyMajor: boolean;
+  /** 意向招聘类型（与「企业类型」筛选同口径），为空表示不限。 */
+  recruitmentTypes: string[];
 };
 type PersonalTaskStatus = "待处理" | "进行中" | "已完成" | "已取消";
 type PersonalTask = { id: string; projectId?: string; title: string; status: PersonalTaskStatus; due?: string; suggested?: boolean };
@@ -201,7 +203,9 @@ export default function Home({ initialView = "home" }: { initialView?: RadarView
     regions: [],
     nationwide: false,
     acceptAnyMajor: true,
+    recruitmentTypes: [],
   });
+  const [profileSaving, setProfileSaving] = useState(false);
 
   useEffect(() => {
     const loadStoredPreferences = window.setTimeout(() => {
@@ -298,11 +302,36 @@ export default function Home({ initialView = "home" }: { initialView?: RadarView
         setCurrentUserPhone(payload.user?.phone ?? null);
         if (payload.user?.membership) setMembership(payload.user.membership);
         setMembershipEnforcementEnabled(payload.user?.membershipEnforcementEnabled === true);
-        if (payload.user?.displayName) setProfile((current) => ({ ...current, name: payload.user!.displayName! }));
+        if (payload.user?.displayName) setProfile((current) => (current.name.trim() ? current : { ...current, name: payload.user!.displayName! }));
       })
       .catch(() => undefined);
     return () => { active = false; };
   }, []);
+
+  // 登录后读取已保存的求职资料（/api/me/profile）；未保存过时保持本地默认值。
+  useEffect(() => {
+    if (!loggedIn) return;
+    let active = true;
+    fetch("/api/me/profile")
+      .then((response) => response.ok ? response.json() as Promise<{ ok?: boolean; profile?: Partial<UserProfile> }> : null)
+      .then((payload) => {
+        if (!active || !payload?.ok || !payload.profile) return;
+        const saved = payload.profile;
+        setProfile((current) => ({
+          ...current,
+          name: typeof saved.name === "string" && saved.name.trim() ? saved.name : current.name,
+          graduation: typeof saved.graduation === "string" && saved.graduation ? saved.graduation : current.graduation,
+          degree: typeof saved.degree === "string" && saved.degree ? saved.degree : current.degree,
+          major: typeof saved.major === "string" ? saved.major : current.major,
+          regions: Array.isArray(saved.regions) ? saved.regions : current.regions,
+          nationwide: typeof saved.nationwide === "boolean" ? saved.nationwide : current.nationwide,
+          acceptAnyMajor: typeof saved.acceptAnyMajor === "boolean" ? saved.acceptAnyMajor : current.acceptAnyMajor,
+          recruitmentTypes: Array.isArray(saved.recruitmentTypes) ? saved.recruitmentTypes : current.recruitmentTypes,
+        }));
+      })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [loggedIn]);
 
   useEffect(() => {
     if (!membership || !membershipEnforcementEnabled || isAdmin) return;
@@ -335,6 +364,36 @@ export default function Home({ initialView = "home" }: { initialView?: RadarView
   function notify(message: string, tone: ToastTone = "success") {
     setToast({ message, tone });
     window.setTimeout(() => setToast(null), 2600);
+  }
+
+  /** 保存求职资料到后端（PUT /api/me/profile），失败时给出明确提示。 */
+  async function saveProfile() {
+    if (profileSaving) return;
+    setProfileSaving(true);
+    try {
+      const response = await fetch("/api/me/profile", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(profile),
+      });
+      const payload = await response.json().catch(() => ({})) as { ok?: boolean; error?: string };
+      if (!response.ok || !payload.ok) {
+        const messages: Record<string, string> = {
+          authentication_required: "登录状态已失效，请重新登录后再保存",
+          name_too_long: "称呼不能超过 20 个字",
+          major_too_long: "专业名称过长，请精简后再保存",
+          degree_invalid: "学历选项无效，请重新选择",
+          graduation_invalid: "毕业年份格式不正确",
+        };
+        notify(messages[payload.error ?? ""] ?? "求职资料保存失败，请稍后重试", "info");
+        return;
+      }
+      notify("求职资料已保存");
+    } catch {
+      notify("网络暂不可用，资料未保存", "info");
+    } finally {
+      setProfileSaving(false);
+    }
   }
 
   async function submitCorrection(project: Project, correctionType: string, description: string): Promise<{ ok: boolean; error?: string }> {
@@ -523,7 +582,7 @@ export default function Home({ initialView = "home" }: { initialView?: RadarView
           {view === "calendar" && !membershipLocked && catalogState === "ready" && <CalendarView onOpen={setSelectedProject} />}
           {view === "my-projects" && !membershipLocked && <MyProjectsView projects={favoriteProjects} trackers={trackers} tasks={personalTasks} onOpen={setSelectedProject} onToggleFavorite={toggleFavorite} onUpdateTracker={updateTracker} onAddTask={addPersonalTask} onToggleTask={togglePersonalTask} />}
           {view === "messages" && !membershipLocked && <MessagesView notifications={notifications} onRead={markNotificationRead} />}
-          {view === "profile" && <ProfileView profile={profile} onChange={setProfile} onSave={() => notify("求职资料已保存")} />}
+          {view === "profile" && <ProfileView profile={profile} onChange={setProfile} onSave={saveProfile} saving={profileSaving} />}
           {view === "membership" && <MembershipCenter onNotify={notify} onMembershipChange={setMembership} />}
           {view === "admin" && <AdminConsole projects={catalog} brand={brand} onBrandChange={setBrand} onOpen={setSelectedProject} onNotify={notify} />}
           {view === "about" && <AboutView brand={brand} />}
@@ -914,11 +973,93 @@ function PublicSourceDirectory({ onOpenRecruitment }: { onOpenRecruitment: (sour
   </>;
 }
 
-function ProfileView({ profile, onChange, onSave }: { profile: UserProfile; onChange: (profile: UserProfile) => void; onSave: () => void }) {
+/** 意向招聘类型：与校招机会页「企业类型」筛选同口径。 */
+const INTENT_RECRUITMENT_TYPES = ["央企", "地方国企", "互联网公司", "科技企业", "制造业企业", "金融企业", "知名企业"];
+
+/** 毕业年份选项：按当前年份动态生成，保留已保存的年份。 */
+function graduationYearOptions(current: string): string[] {
+  const thisYear = new Date().getFullYear();
+  const years = new Set<string>();
+  for (let offset = -1; offset <= 3; offset += 1) years.add(String(thisYear + offset));
+  if (/^\d{4}$/.test(current)) years.add(current);
+  return [...years].sort();
+}
+
+function ProfileView({ profile, onChange, onSave, saving }: { profile: UserProfile; onChange: (profile: UserProfile) => void; onSave: () => void; saving: boolean }) {
   const profileCompletion = getProfileCompletion(profile);
   const isComplete = profileCompletion.score === 100;
+  const cityOptions = regionOptions.filter((region) => region !== "全国");
+  const saveLabel = saving ? "保存中…" : "保存资料";
 
-  return <><div className="page-heading"><div><span className="eyebrow"><span className="eyebrow-line" />YOUR PROFILE</span><h1>求职资料</h1><p>告诉我们你的方向，校招路标会用规则帮你找到值得关注的项目。</p></div><button className="primary-button" onClick={onSave}>保存资料 <span>✓</span></button></div><div className="profile-layout"><div className="surface form-surface"><div className="form-section"><div className="form-section-title"><span className="form-number">01</span><div><h3>基础信息</h3><p>用于计算毕业年份和学历匹配。</p></div></div><div className="form-grid"><label className="field"><span>称呼</span><input value={profile.name} onChange={(event) => onChange({ ...profile, name: event.target.value })} /></label><label className="field"><span>毕业年份</span><select value={profile.graduation} onChange={(event) => onChange({ ...profile, graduation: event.target.value })}><option>2027</option><option>2028</option><option>2026</option><option>2029</option></select></label><label className="field"><span>当前学历</span><select value={profile.degree} onChange={(event) => onChange({ ...profile, degree: event.target.value })}><option>本科</option><option>硕士</option><option>博士</option></select></label><label className="field"><span>意向招聘类型</span><select defaultValue="央企、国企、互联网公司"><option>央企、国企、互联网公司</option><option>央企、国企</option><option>互联网公司、知名企业</option><option>全部类型</option></select></label></div></div><div className="form-section"><div className="form-section-title"><span className="form-number">02</span><div><h3>专业方向</h3><p>匹配结果仅作筛选参考，以官方要求为准。</p></div></div><div className="form-grid"><label className="field"><span>学科门类</span><select value={majorOptions.find((group) => group.majors.includes(profile.major))?.category ?? ""} onChange={(event) => onChange({ ...profile, major: majorOptions.find((group) => group.category === event.target.value)?.majors[0] ?? profile.major })}><option value="">请选择学科门类</option>{majorOptions.map((group) => <option key={group.category}>{group.category}</option>)}</select></label><label className="field"><span>具体专业</span><select value={profile.major} onChange={(event) => onChange({ ...profile, major: event.target.value })}>{majorOptions.flatMap((group) => group.majors).map((major) => <option key={major}>{major}</option>)}<option>其他专业</option></select></label></div><label className="check-row"><input type="checkbox" checked={profile.acceptAnyMajor} onChange={(event) => onChange({ ...profile, acceptAnyMajor: event.target.checked })} /><span className="fake-checkbox">✓</span><span><strong>愿意查看不限专业的招聘</strong><small>在匹配结果中展示不限专业项目</small></span></label></div></div><aside className="profile-aside"><div className="profile-score"><span className="score-label">PROFILE SCORE</span><div className="score-ring"><strong>{profileCompletion.score}</strong><small>/ 100</small></div><h3>{isComplete ? "资料已完善" : "资料完成得不错"}</h3><p>{isComplete ? "你的资料已经完整，可以获得更精准的岗位匹配。" : "继续补充基础信息和专业方向，匹配会更贴近你的节奏。"}</p><button onClick={onSave}>保存并更新资料 <span>→</span></button></div><div className="tip-list"><h4>填写小提示</h4><div><span>01</span>专业选择越具体，匹配结果越有参考价值</div><div><span>02</span>信息仅用于筛选，不代表最终报名资格</div></div></aside></div></>;
+  function toggleCity(city: string) {
+    onChange({
+      ...profile,
+      regions: profile.regions.includes(city) ? profile.regions.filter((item) => item !== city) : [...profile.regions, city].slice(0, 10),
+    });
+  }
+
+  function toggleIntentType(type: string) {
+    onChange({
+      ...profile,
+      recruitmentTypes: profile.recruitmentTypes.includes(type)
+        ? profile.recruitmentTypes.filter((item) => item !== type)
+        : [...profile.recruitmentTypes, type],
+    });
+  }
+
+  return <>
+    <div className="page-heading">
+      <div><span className="eyebrow"><span className="eyebrow-line" />YOUR PROFILE</span><h1>求职资料</h1><p>告诉我们你的方向，校招路标会用规则帮你找到值得关注的项目。</p></div>
+      <button className="primary-button" onClick={onSave} disabled={saving}>{saveLabel} <span>✓</span></button>
+    </div>
+    <div className="profile-layout">
+      <div className="surface form-surface">
+        <div className="form-section">
+          <div className="form-section-title"><span className="form-number">01</span><div><h3>基础信息</h3><p>用于计算毕业年份和学历匹配。</p></div></div>
+          <div className="form-grid">
+            <label className="field"><span>称呼</span><input value={profile.name} maxLength={20} placeholder="例如：小林" onChange={(event) => onChange({ ...profile, name: event.target.value })} /></label>
+            <label className="field"><span>毕业年份</span><select value={profile.graduation} onChange={(event) => onChange({ ...profile, graduation: event.target.value })}>{graduationYearOptions(profile.graduation).map((year) => <option key={year} value={year}>{year} 届</option>)}</select></label>
+            <label className="field"><span>当前学历</span><select value={profile.degree} onChange={(event) => onChange({ ...profile, degree: event.target.value })}><option>大专</option><option>本科</option><option>硕士</option><option>博士</option></select></label>
+          </div>
+          <div className="field field-wide">
+            <span>意向招聘类型 <small className="field-hint">{profile.recruitmentTypes.length ? `已选 ${profile.recruitmentTypes.length} 类` : "不选表示不限"}</small></span>
+            <div className="region-picker" role="group" aria-label="意向招聘类型">
+              {INTENT_RECRUITMENT_TYPES.map((type) => (
+                <button type="button" key={type} className={profile.recruitmentTypes.includes(type) ? "selected" : ""} aria-pressed={profile.recruitmentTypes.includes(type)} onClick={() => toggleIntentType(type)}>{type}{profile.recruitmentTypes.includes(type) && <span>✓</span>}</button>
+              ))}
+            </div>
+          </div>
+        </div>
+        <div className="form-section">
+          <div className="form-section-title"><span className="form-number">02</span><div><h3>专业方向</h3><p>匹配结果仅作筛选参考，以官方要求为准。</p></div></div>
+          <div className="form-grid">
+            <label className="field"><span>学科门类</span><select value={majorOptions.find((group) => group.majors.includes(profile.major))?.category ?? ""} onChange={(event) => onChange({ ...profile, major: majorOptions.find((group) => group.category === event.target.value)?.majors[0] ?? profile.major })}><option value="">请选择学科门类</option>{majorOptions.map((group) => <option key={group.category}>{group.category}</option>)}</select></label>
+            <label className="field"><span>具体专业</span><select value={profile.major} onChange={(event) => onChange({ ...profile, major: event.target.value })}>{majorOptions.flatMap((group) => group.majors).map((major) => <option key={major}>{major}</option>)}<option>其他专业</option></select></label>
+          </div>
+          <label className="check-row"><input type="checkbox" checked={profile.acceptAnyMajor} onChange={(event) => onChange({ ...profile, acceptAnyMajor: event.target.checked })} /><span className="fake-checkbox">✓</span><span><strong>愿意查看不限专业的招聘</strong><small>在匹配结果中展示不限专业项目</small></span></label>
+        </div>
+        <div className="form-section">
+          <div className="form-section-title"><span className="form-number">03</span><div><h3>地区偏好</h3><p>选择想关注的城市；勾选「全国均可」表示不限地区。</p></div></div>
+          <label className="check-row"><input type="checkbox" checked={profile.nationwide} onChange={(event) => onChange({ ...profile, nationwide: event.target.checked })} /><span className="fake-checkbox">✓</span><span><strong>全国均可</strong><small>不限制城市，匹配结果包含所有地区</small></span></label>
+          {!profile.nationwide && <div className="region-picker profile-region-picker" role="group" aria-label="意向城市">
+            {cityOptions.map((city) => (
+              <button type="button" key={city} className={profile.regions.includes(city) ? "selected" : ""} aria-pressed={profile.regions.includes(city)} onClick={() => toggleCity(city)}>{city}{profile.regions.includes(city) && <span>✓</span>}</button>
+            ))}
+          </div>}
+        </div>
+      </div>
+      <aside className="profile-aside">
+        <div className="profile-score">
+          <span className="score-label">PROFILE SCORE</span>
+          <div className="score-ring"><strong>{profileCompletion.score}</strong><small>/ 100</small></div>
+          <h3>{isComplete ? "资料已完善" : "资料完成得不错"}</h3>
+          <p>{isComplete ? "你的资料已经完整，可以获得更精准的岗位匹配。" : "继续补充基础信息和专业方向，匹配会更贴近你的节奏。"}</p>
+          <button onClick={onSave} disabled={saving}>{saving ? "保存中…" : "保存并更新资料"} <span>→</span></button>
+        </div>
+        <div className="tip-list"><h4>填写小提示</h4><div><span>01</span>专业选择越具体，匹配结果越有参考价值</div><div><span>02</span>信息仅用于筛选，不代表最终报名资格</div></div>
+      </aside>
+    </div>
+  </>;
 }
 
 function MembershipCenter({ onNotify, onMembershipChange }: { onNotify: (message: string) => void; onMembershipChange: (membership: MembershipInfo) => void }) {

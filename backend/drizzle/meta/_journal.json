@@ -155,6 +155,13 @@
       "when": 1797000000000,
       "tag": "0021_job_locks",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798000000000,
+      "tag": "0022_user_profiles",
+      "breakpoints": true
     }
   ]
 }
