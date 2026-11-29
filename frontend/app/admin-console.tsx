@@ -1379,14 +1379,25 @@ type UserCorrectionItem = {
   title: string;
   company: string;
   officialUrl: string | null;
+  publicationStatus: string;
+  officialPageStatus: string;
+  deadlineAt: string | null;
+  lastVerifiedAt: string | null;
+  offlineReason: string | null;
 };
+
+/** 与 /api/admin/opportunities 的 OFFLINE_REASONS 保持一致；新增原因两边要同步改。 */
+const CORRECTION_OFFLINE_REASONS = ["招聘已结束", "官网链接失效", "页面不存在 / 404", "重复招聘", "信息错误", "非官方来源", "官方链接失效", "招聘信息有误", "企业撤回", "管理员手动下架", "其他"];
 
 function CorrectionsCenter({ onNotify }: { onNotify: (message: string) => void }) {
   const [items, setItems] = useState<UserCorrectionItem[]>([]);
   const [filter, setFilter] = useState("全部");
+  const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [notes, setNotes] = useState<Record<string, string>>({});
+  const [offlineReasons, setOfflineReasons] = useState<Record<string, string>>({});
+  const [busyId, setBusyId] = useState("");
   const refreshInFlight = useRef(false);
   const hasLoaded = useRef(false);
   const onNotifyRef = useRef(onNotify);
@@ -1435,8 +1446,92 @@ function CorrectionsCenter({ onNotify }: { onNotify: (message: string) => void }
     }
   }
 
-  const visible = items.filter((item) => filter === "全部" || (filter === "待处理" && item.status === "pending") || (filter === "处理中" && item.status === "in_review") || (filter === "已处理" && item.status === "resolved") || (filter === "已驳回" && item.status === "rejected"));
+  /**
+   * 核实有问题后直接下架：调用正式招聘的下架接口（原因必填、写审计日志），
+   * 再把这单纠错标记为已处理，备注里留下下架原因。
+   */
+  async function takeOffline(item: UserCorrectionItem) {
+    const reason = offlineReasons[item.id] ?? CORRECTION_OFFLINE_REASONS[0];
+    setBusyId(item.id);
+    try {
+      const response = await fetch("/api/admin/opportunities", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "offline", opportunityIds: [item.opportunityId], reason }),
+      });
+      const payload = await response.json().catch(() => ({})) as { ok?: boolean; error?: string; updatedCount?: number; skipped?: string[] };
+      if (!response.ok || !payload.ok) throw new Error(payload.skipped?.[0] ?? payload.error ?? "下架失败");
+      if (!payload.updatedCount) throw new Error("该招聘当前不是“已发布”状态，无需下架");
+
+      await fetch("/api/admin/corrections", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          id: item.id,
+          status: "resolved",
+          adminNote: `已下架该招聘（原因：${reason}）${notes[item.id]?.trim() ? `；${notes[item.id].trim()}` : ""}`,
+        }),
+      });
+      await refresh();
+      onNotify(`已下架「${item.title}」，原因：${reason}；该纠错已标记为已处理`);
+    } catch (error) {
+      onNotify(error instanceof Error ? error.message : "下架失败");
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  const visible = items.filter((item) => {
+    const matchesFilter = filter === "全部"
+      || (filter === "待处理" && item.status === "pending")
+      || (filter === "处理中" && item.status === "in_review")
+      || (filter === "已处理" && item.status === "resolved")
+      || (filter === "已驳回" && item.status === "rejected");
+    const keyword = query.trim().toLowerCase();
+    const haystack = `${item.title} ${item.company} ${item.type} ${item.content}`.toLowerCase();
+    return matchesFilter && (!keyword || haystack.includes(keyword));
+  });
   const openCount = items.filter((item) => ["pending", "in_review"].includes(item.status)).length;
   const statusLabel: Record<UserCorrectionItem["status"], string> = { pending: "待处理", in_review: "处理中", resolved: "已处理", rejected: "已驳回" };
-  return <div className="admin-section"><div className="admin-panel-heading"><div><span className="section-kicker">USER CORRECTIONS</span><h2>用户纠错</h2><p>用户从招聘详情提交的纠错会进入这里，管理员核对官网后再记录处理结果。</p></div><div style={{ display: "flex", alignItems: "center", gap: 8 }}><span className="task-sla">待处理 · {openCount}</span><button className="secondary-button" disabled={refreshing} onClick={() => void refresh()}>{refreshing ? "刷新中…" : "刷新"}</button></div></div><div className="task-toolbar">{["全部", "待处理", "处理中", "已处理", "已驳回"].map((item) => <button key={item} className={filter === item ? "active" : ""} onClick={() => setFilter(item)}>{item}</button>)}</div>{loading ? <div className="surface empty-state"><h3>正在读取用户纠错</h3><p>只显示数据库中的真实提交记录。</p></div> : visible.length ? <div className="correction-admin-list">{visible.map((item) => <article className="correction-admin-card" key={item.id}><div className="correction-admin-card-head"><div><span className="source-level-badge level-A">{statusLabel[item.status]}</span><h3>{item.title}</h3><p>{item.company} · {item.type}</p></div><small>{new Date(item.createdAt).toLocaleString("zh-CN", { hour12: false })}</small></div><p className="correction-admin-content">{item.content}</p><div className="correction-admin-meta"><span>提交人：{item.reporterEmail ?? "未登录用户"}</span>{item.officialUrl ? <a href={item.officialUrl} target="_blank" rel="noreferrer">打开官方链接 ↗</a> : <span>暂无官方链接</span>}</div><div className="correction-admin-actions"><input value={notes[item.id] ?? ""} onChange={(event) => setNotes((current) => ({ ...current, [item.id]: event.target.value }))} placeholder="管理员备注（可选）" /><button className="secondary-button" onClick={() => void update(item.id, item.status, notes[item.id])}>保存备注</button>{item.status === "pending" && <button className="secondary-button" onClick={() => void update(item.id, "in_review")}>开始处理</button>}{item.status === "in_review" && <><button className="primary-button" onClick={() => void update(item.id, "resolved")}>标记已处理</button><button className="secondary-button danger-button" onClick={() => void update(item.id, "rejected")}>驳回</button></>}{["resolved", "rejected"].includes(item.status) && <button className="secondary-button" onClick={() => void update(item.id, "pending")}>重新打开</button>}</div></article>)}</div> : <div className="surface empty-state"><h3>暂无用户纠错</h3><p>用户在招聘详情中提交纠错后，会在这里显示。</p></div>}</div>;
+  const publicationLabel = (status: string) => ({ published: "已发布", offline: "已下架", withdrawn: "已下架", draft: "草稿", pending_review: "待审核", approved: "已通过", rejected: "已驳回" } as Record<string, string>)[status] ?? status;
+
+  return <div className="admin-section">
+    <div className="admin-panel-heading"><div><span className="section-kicker">USER CORRECTIONS</span><h2>用户纠错</h2><p>逐条核对官方页面：确认有问题就可以直接下架该招聘，纠错会同时标记为已处理。</p></div><div style={{ display: "flex", alignItems: "center", gap: 8 }}><span className="task-sla">待处理 · {openCount}</span><button className="secondary-button" disabled={refreshing} onClick={() => void refresh()}>{refreshing ? "刷新中…" : "刷新"}</button></div></div>
+    <div className="admin-filter-bar">
+      <div className="admin-search"><span>⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索招聘标题、企业或纠错内容" /></div>
+      {["全部", "待处理", "处理中", "已处理", "已驳回"].map((item) => <button key={item} className={filter === item ? "active" : ""} onClick={() => setFilter(item)}>{item}</button>)}
+    </div>
+    {loading ? <div className="surface empty-state"><h3>正在读取用户纠错</h3><p>只显示数据库中的真实提交记录。</p></div> : visible.length ? <div className="correction-admin-list">{visible.map((item) => {
+      const published = item.publicationStatus === "published";
+      const pageLabel = PAGE_STATUS_LABEL[item.officialPageStatus] ?? item.officialPageStatus;
+      return <article className="correction-admin-card" key={item.id}>
+        <div className="correction-admin-card-head"><div><span className="source-level-badge level-A">{statusLabel[item.status]}</span><h3>{item.title}</h3><p>{item.company} · {item.type}</p></div><small>{new Date(item.createdAt).toLocaleString("zh-CN", { hour12: false })}</small></div>
+        <p className="correction-admin-content">{item.content}</p>
+        <div className="correction-admin-meta">
+          <span className={`verification-state ${published ? "verified" : "warning"}`}>招聘状态：{publicationLabel(item.publicationStatus)}</span>
+          {!published && item.offlineReason && <span>下架原因：{item.offlineReason}</span>}
+          <span className={item.officialPageStatus === "accessible" ? "success-copy" : item.officialPageStatus === "unknown" ? "" : "danger-copy"}>官方页面：{pageLabel}</span>
+          <span>最近核验：{item.lastVerifiedAt ? formatDate(item.lastVerifiedAt) : "从未核验"}</span>
+          <span>报名截止：{item.deadlineAt ? formatDate(item.deadlineAt) : "未公布"}</span>
+          <span>提交人：{item.reporterEmail ?? "未登录用户"}</span>
+        </div>
+        <div className="correction-admin-verify">
+          {item.officialUrl ? <a className="secondary-button" href={item.officialUrl} target="_blank" rel="noreferrer">打开官方页面 ↗</a> : <span className="danger-copy">该招聘没有官方链接，建议先补齐来源</span>}
+          {published ? <>
+            <select value={offlineReasons[item.id] ?? CORRECTION_OFFLINE_REASONS[0]} onChange={(event) => setOfflineReasons((current) => ({ ...current, [item.id]: event.target.value }))} aria-label="下架原因">
+              {CORRECTION_OFFLINE_REASONS.map((reason) => <option key={reason} value={reason}>{reason}</option>)}
+            </select>
+            <button className="secondary-button danger-button" disabled={busyId === item.id} onClick={() => void takeOffline(item)}>{busyId === item.id ? "下架中…" : "确认有问题，下架该招聘"}</button>
+          </> : <span className="success-copy">该招聘已不在上架状态，无需再次下架</span>}
+        </div>
+        <div className="correction-admin-actions">
+          <input value={notes[item.id] ?? ""} onChange={(event) => setNotes((current) => ({ ...current, [item.id]: event.target.value }))} placeholder="管理员备注（可选）" />
+          <button className="secondary-button" onClick={() => void update(item.id, item.status, notes[item.id])}>保存备注</button>
+          {item.status === "pending" && <button className="secondary-button" onClick={() => void update(item.id, "in_review")}>开始处理</button>}
+          {item.status === "in_review" && <><button className="primary-button" onClick={() => void update(item.id, "resolved")}>标记已处理</button><button className="secondary-button danger-button" onClick={() => void update(item.id, "rejected")}>驳回</button></>}
+          {["resolved", "rejected"].includes(item.status) && <button className="secondary-button" onClick={() => void update(item.id, "pending")}>重新打开</button>}
+        </div>
+      </article>;
+    })}</div> : <div className="surface empty-state"><h3>{query || filter !== "全部" ? "没有匹配的纠错记录" : "暂无用户纠错"}</h3><p>{query || filter !== "全部" ? "换个关键词或切换筛选条件试试。" : "用户在招聘详情中提交纠错后，会在这里显示。"}</p></div>}
+  </div>;
 }

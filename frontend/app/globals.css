@@ -234,6 +234,11 @@ kbd { padding: 4px 6px; color: #a5b1b3; background: #f6f8f8; border: 1px solid #
 .correction-admin-content { padding: 11px 12px; margin: 14px 0 10px; color: #718587; background: #f7faf9; border-radius: 7px; font-size: 10px; line-height: 1.6; }
 .correction-admin-meta { display: flex; align-items: center; gap: 16px; color: #a0adae; font-size: 8px; }
 .correction-admin-meta a { color: #39877e; text-decoration: none; }
+.correction-admin-meta .verification-state { font-size: 8px; }
+.correction-admin-verify { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; padding: 10px 0 0; margin-top: 11px; border-top: 1px dashed #e8efee; }
+.correction-admin-verify .secondary-button { min-height: 31px; padding: 0 10px; font-size: 9px; text-decoration: none; }
+.correction-admin-verify select { height: 31px; padding: 0 8px; color: #557277; background: #fbfdfc; border: 1px solid #e1ebe9; border-radius: 6px; font-size: 9px; }
+.correction-admin-verify .danger-button { color: #b4553f; border-color: #f0d5cd; background: #fdf4f1; }
 .correction-admin-actions { display: flex; align-items: center; gap: 7px; margin-top: 13px; }
 .correction-admin-actions input { min-width: 180px; flex: 1; height: 31px; padding: 0 9px; color: #678083; background: #fbfdfc; border: 1px solid #e1ebe9; border-radius: 6px; outline: 0; font-size: 9px; }
 .correction-admin-actions .primary-button, .correction-admin-actions .secondary-button { min-height: 31px; padding: 0 9px; font-size: 9px; }

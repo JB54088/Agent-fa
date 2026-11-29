@@ -34,7 +34,8 @@ export async function GET(request: Request) {
           SELECT r.id::text AS id, r.opportunity_id::text AS opportunity_id, r.type, r.content, r.status,
                  r.reporter_email, r.created_at, r.reviewed_at, r.admin_note,
                  o.title, org.name AS company, org.short_name, o.official_announcement_url,
-                 o.official_application_url, ds.source_url
+                 o.official_application_url, ds.source_url,
+                 o.publication_status, o.official_page_status, o.deadline_at, o.last_verified_at, o.offline_reason
           FROM user_correction_reports r
           JOIN opportunities o ON o.id = r.opportunity_id
           LEFT JOIN organizations org ON org.id = o.organization_id
@@ -46,7 +47,8 @@ export async function GET(request: Request) {
           SELECT r.id::text AS id, r.opportunity_id::text AS opportunity_id, r.type, r.content, r.status,
                  r.reporter_email, r.created_at, r.reviewed_at, r.admin_note,
                  o.title, org.name AS company, org.short_name, o.official_announcement_url,
-                 o.official_application_url, ds.source_url
+                 o.official_application_url, ds.source_url,
+                 o.publication_status, o.official_page_status, o.deadline_at, o.last_verified_at, o.offline_reason
           FROM user_correction_reports r
           JOIN opportunities o ON o.id = r.opportunity_id
           LEFT JOIN organizations org ON org.id = o.organization_id
@@ -58,6 +60,11 @@ export async function GET(request: Request) {
       reporterEmail: row.reporter_email ? String(row.reporter_email) : null, createdAt: new Date(String(row.created_at)).toISOString(), reviewedAt: row.reviewed_at ? new Date(String(row.reviewed_at)).toISOString() : null,
       adminNote: row.admin_note ? String(row.admin_note) : "", title: String(row.title ?? "未命名招聘项目"), company: String(row.company ?? "待匹配企业"),
       officialUrl: row.official_application_url ?? row.official_announcement_url ?? row.source_url ?? null,
+      publicationStatus: String(row.publication_status ?? "unknown"),
+      officialPageStatus: String(row.official_page_status ?? "unknown"),
+      deadlineAt: row.deadline_at ? new Date(String(row.deadline_at)).toISOString() : null,
+      lastVerifiedAt: row.last_verified_at ? new Date(String(row.last_verified_at)).toISOString() : null,
+      offlineReason: row.offline_reason ? String(row.offline_reason) : null,
     })), openCount: rows.filter((row) => OPEN_STATUSES.includes(String(row.status) as (typeof OPEN_STATUSES)[number])).length });
   } catch (error) {
     return NextResponse.json({ ok: false, error: error instanceof Error ? error.message : "纠错列表读取失败" }, { status: 503 });
