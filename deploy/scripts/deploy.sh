@@ -30,12 +30,21 @@ restart_service() {
 }
 
 cd "$APP_DIR"
+HEAD_BEFORE="$(as_app git rev-parse HEAD 2>/dev/null || echo none)"
 
 log "1/6 拉取代码（分支 $BRANCH）"
 as_app git fetch --prune origin
 as_app git checkout "$BRANCH"
 as_app git pull --ff-only "origin" "$BRANCH"
 log "当前提交：$(as_app git rev-parse --short HEAD) $(as_app git log -1 --pretty=%s)"
+
+# 本次 pull 可能把本脚本自身也更新了。bash 是按需读取脚本的，文件被替换后进程仍持有旧内容，
+# 后续步骤会继续跑旧逻辑（曾因此让迁移拿不到 DATABASE_URL）。检测到变化就重新执行一遍。
+if [ "${DEPLOY_REEXEC:-0}" != "1" ] && [ "$(as_app git rev-parse HEAD)" != "$HEAD_BEFORE" ]; then
+  export DEPLOY_REEXEC=1
+  log "代码已更新，重新执行部署脚本以加载最新内容"
+  exec bash "$0" "$@"
+fi
 
 log "2/6 安装依赖"
 as_app pnpm install --frozen-lockfile
