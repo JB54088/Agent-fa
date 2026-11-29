@@ -105,19 +105,22 @@ function getAvatarText(user: { nickname?: string | null; name?: string | null; d
 
 function getProfileCompletion(profile: Pick<UserProfile, "name" | "major" | "degree" | "graduation">) {
   const majorCategory = majorOptions.find((group) => group.majors.includes(profile.major.trim()))?.category ?? "";
-  const completedItems = [
-    Boolean(profile.name.trim()),
-    Boolean(profile.graduation.trim()),
-    Boolean(profile.degree.trim()),
-    Boolean(majorCategory),
-    Boolean(profile.major.trim()),
-  ].filter(Boolean).length;
-  const totalItems = 5;
+  const items: [boolean, string][] = [
+    [Boolean(profile.name.trim()), "称呼"],
+    [Boolean(profile.graduation.trim()), "毕业年份"],
+    [Boolean(profile.degree.trim()), "学历"],
+    [Boolean(majorCategory), "学科门类"],
+    [Boolean(profile.major.trim()), "具体专业"],
+  ];
+  const completedItems = items.filter(([done]) => done).length;
+  const totalItems = items.length;
+  const missing = items.filter(([done]) => !done).map(([, label]) => label);
 
   return {
     score: Math.round((completedItems / totalItems) * 100),
     completedItems,
     totalItems,
+    missing,
   };
 }
 
@@ -369,6 +372,10 @@ export default function Home({ initialView = "home" }: { initialView?: RadarView
   /** 保存求职资料到后端（PUT /api/me/profile），失败时给出明确提示。 */
   async function saveProfile() {
     if (profileSaving) return;
+    if (!profile.name.trim()) {
+      notify("请先填写称呼再保存", "info");
+      return;
+    }
     setProfileSaving(true);
     try {
       const response = await fetch("/api/me/profile", {
@@ -987,9 +994,31 @@ function graduationYearOptions(current: string): string[] {
 
 function ProfileView({ profile, onChange, onSave, saving }: { profile: UserProfile; onChange: (profile: UserProfile) => void; onSave: () => void; saving: boolean }) {
   const profileCompletion = getProfileCompletion(profile);
-  const isComplete = profileCompletion.score === 100;
   const cityOptions = regionOptions.filter((region) => region !== "全国");
+  const directoryMajors = useMemo(() => majorOptions.flatMap((group) => group.majors), []);
+  const majorCategory = majorOptions.find((group) => group.majors.includes(profile.major.trim()))?.category ?? "";
+  const savedCustomMajor = Boolean(profile.major.trim()) && !directoryMajors.includes(profile.major.trim());
+  const [category, setCategory] = useState(majorCategory);
+  const [customMajor, setCustomMajor] = useState(savedCustomMajor);
+  const nameMissing = !profile.name.trim();
   const saveLabel = saving ? "保存中…" : "保存资料";
+
+  // 登录后加载或外部改动专业时，同步「学科门类」与「手动填写」状态，避免选择器显示错位。
+  useEffect(() => {
+    setCategory(majorCategory);
+    setCustomMajor(savedCustomMajor);
+  }, [majorCategory, savedCustomMajor]);
+
+  const scoreVerdict = profileCompletion.score >= 100
+    ? "资料已完善"
+    : profileCompletion.score >= 60
+      ? "资料完成得不错"
+      : profileCompletion.score > 0
+        ? "再补几项会更准"
+        : "先填几项基础信息";
+  const scoreNote = profileCompletion.missing.length
+    ? `还差：${profileCompletion.missing.join("、")}`
+    : "你的资料已经完整，可以获得更精准的岗位匹配。";
 
   function toggleCity(city: string) {
     onChange({
@@ -1007,6 +1036,25 @@ function ProfileView({ profile, onChange, onSave, saving }: { profile: UserProfi
     });
   }
 
+  function selectCategory(next: string) {
+    setCategory(next);
+    setCustomMajor(false);
+    if (!next) return;
+    // 切换门类时不清空已选专业；只有专业确实不属于新门类时才清空，避免误伤。
+    const majors = majorOptions.find((group) => group.category === next)?.majors ?? [];
+    if (profile.major && !majors.includes(profile.major)) onChange({ ...profile, major: "" });
+  }
+
+  function selectMajor(next: string) {
+    if (next === "__custom__") {
+      setCustomMajor(true);
+      onChange({ ...profile, major: "" });
+      return;
+    }
+    setCustomMajor(false);
+    onChange({ ...profile, major: next });
+  }
+
   return <>
     <div className="page-heading">
       <div><span className="eyebrow"><span className="eyebrow-line" />YOUR PROFILE</span><h1>求职资料</h1><p>告诉我们你的方向，校招路标会用规则帮你找到值得关注的项目。</p></div>
@@ -1017,7 +1065,11 @@ function ProfileView({ profile, onChange, onSave, saving }: { profile: UserProfi
         <div className="form-section">
           <div className="form-section-title"><span className="form-number">01</span><div><h3>基础信息</h3><p>用于计算毕业年份和学历匹配。</p></div></div>
           <div className="form-grid">
-            <label className="field"><span>称呼</span><input value={profile.name} maxLength={20} placeholder="例如：小林" onChange={(event) => onChange({ ...profile, name: event.target.value })} /></label>
+            <label className="field">
+              <span>称呼{nameMissing && <em className="field-required">必填</em>}</span>
+              <input className={nameMissing ? "input-invalid" : undefined} value={profile.name} maxLength={20} placeholder="例如：小林" onChange={(event) => onChange({ ...profile, name: event.target.value })} />
+              {nameMissing && <small className="field-error">填写后保存，方便我们称呼你</small>}
+            </label>
             <label className="field"><span>毕业年份</span><select value={profile.graduation} onChange={(event) => onChange({ ...profile, graduation: event.target.value })}>{graduationYearOptions(profile.graduation).map((year) => <option key={year} value={year}>{year} 届</option>)}</select></label>
             <label className="field"><span>当前学历</span><select value={profile.degree} onChange={(event) => onChange({ ...profile, degree: event.target.value })}><option>大专</option><option>本科</option><option>硕士</option><option>博士</option></select></label>
           </div>
@@ -1033,9 +1085,31 @@ function ProfileView({ profile, onChange, onSave, saving }: { profile: UserProfi
         <div className="form-section">
           <div className="form-section-title"><span className="form-number">02</span><div><h3>专业方向</h3><p>匹配结果仅作筛选参考，以官方要求为准。</p></div></div>
           <div className="form-grid">
-            <label className="field"><span>学科门类</span><select value={majorOptions.find((group) => group.majors.includes(profile.major))?.category ?? ""} onChange={(event) => onChange({ ...profile, major: majorOptions.find((group) => group.category === event.target.value)?.majors[0] ?? profile.major })}><option value="">请选择学科门类</option>{majorOptions.map((group) => <option key={group.category}>{group.category}</option>)}</select></label>
-            <label className="field"><span>具体专业</span><select value={profile.major} onChange={(event) => onChange({ ...profile, major: event.target.value })}>{majorOptions.flatMap((group) => group.majors).map((major) => <option key={major}>{major}</option>)}<option>其他专业</option></select></label>
+            <label className="field">
+              <span>学科门类</span>
+              <select value={category} onChange={(event) => selectCategory(event.target.value)}>
+                <option value="">请选择学科门类</option>
+                {majorOptions.map((group) => <option key={group.category} value={group.category}>{group.category}</option>)}
+              </select>
+            </label>
+            <label className="field">
+              <span>具体专业</span>
+              <select value={customMajor ? "__custom__" : profile.major} onChange={(event) => selectMajor(event.target.value)}>
+                <option value="">请选择具体专业</option>
+                {majorOptions.filter((group) => !category || group.category === category).map((group) => (
+                  <optgroup key={group.category} label={group.category}>
+                    {group.majors.map((major) => <option key={major} value={major}>{major}</option>)}
+                  </optgroup>
+                ))}
+                <option value="__custom__">其他专业（手动填写）</option>
+              </select>
+            </label>
           </div>
+          {customMajor && <label className="field field-wide">
+            <span>手动填写专业 <small className="field-hint">目录里没有时填这里，最多 60 字</small></span>
+            <input value={profile.major} maxLength={60} placeholder="例如：智能科学与技术" onChange={(event) => onChange({ ...profile, major: event.target.value })} />
+          </label>}
+          {!customMajor && <small className="field-hint field-hint-inline">选择学科门类后，具体专业只显示该门类下的专业。</small>}
           <label className="check-row"><input type="checkbox" checked={profile.acceptAnyMajor} onChange={(event) => onChange({ ...profile, acceptAnyMajor: event.target.checked })} /><span className="fake-checkbox">✓</span><span><strong>愿意查看不限专业的招聘</strong><small>在匹配结果中展示不限专业项目</small></span></label>
         </div>
         <div className="form-section">
@@ -1052,12 +1126,16 @@ function ProfileView({ profile, onChange, onSave, saving }: { profile: UserProfi
         <div className="profile-score">
           <span className="score-label">PROFILE SCORE</span>
           <div className="score-ring"><strong>{profileCompletion.score}</strong><small>/ 100</small></div>
-          <h3>{isComplete ? "资料已完善" : "资料完成得不错"}</h3>
-          <p>{isComplete ? "你的资料已经完整，可以获得更精准的岗位匹配。" : "继续补充基础信息和专业方向，匹配会更贴近你的节奏。"}</p>
+          <h3>{scoreVerdict}</h3>
+          <p>{scoreNote}</p>
           <button onClick={onSave} disabled={saving}>{saving ? "保存中…" : "保存并更新资料"} <span>→</span></button>
         </div>
         <div className="tip-list"><h4>填写小提示</h4><div><span>01</span>专业选择越具体，匹配结果越有参考价值</div><div><span>02</span>信息仅用于筛选，不代表最终报名资格</div></div>
       </aside>
+    </div>
+    <div className="profile-mobile-save">
+      <span>完成度 {profileCompletion.score} / 100</span>
+      <button className="primary-button" onClick={onSave} disabled={saving}>{saveLabel}</button>
     </div>
   </>;
 }
