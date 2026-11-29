@@ -1,0 +1,14 @@
+[Unit]
+Description=Run School Radar scheduled jobs every hour
+Documentation=file:///opt/school-radar/deploy/README.md
+Requires=school-radar-cron.service
+
+[Timer]
+# 每小时整点跑一次；错开 5 分钟避免和整点高峰撞车
+OnCalendar=*-*-* *:05:00
+# 服务器宕机恢复后补跑一次
+Persistent=true
+Unit=school-radar-cron.service
+
+[Install]
+WantedBy=timers.target

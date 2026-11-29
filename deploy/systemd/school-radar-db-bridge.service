@@ -1,0 +1,30 @@
+[Unit]
+Description=School Radar PostgreSQL bridge (Neon HTTP compat, localhost only)
+Documentation=file:///opt/school-radar/deploy/README.md
+After=network.target postgresql.service
+Requires=postgresql.service
+
+[Service]
+Type=simple
+User=schoolradar
+Group=schoolradar
+WorkingDirectory=/opt/school-radar
+EnvironmentFile=/etc/school-radar/db-bridge.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/env node /opt/school-radar/backend/dev-tools/neon-local-proxy.mjs
+Restart=always
+RestartSec=3
+StartLimitBurst=10
+StartLimitIntervalSec=60
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=school-radar-db-bridge
+
+[Install]
+WantedBy=multi-user.target

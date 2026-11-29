@@ -68,6 +68,11 @@ docs/ reports/ logs/ exports/   文档与运行产物
 - **没有 Express / Nest / Spring 这类独立后端服务**。后端以“库 + 脚本 + Worker + Next Route Handler”的形式存在：HTTP 端点写在 `frontend/app/api`，具体逻辑全部落在 `backend/lib`，所以后端可以单独跑脚本（迁移、导入、采集、发现任务），也能被同一套 API 复用。
 - **前后端同仓同依赖**：两个工程共用根目录 `node_modules` 和 `package.json`，没有各自独立的依赖清单；`frontend/` 与 `backend/` 通过相对路径互相引用（`shared/` 放共享类型与数据）。
 
+## 部署
+
+- **阿里云 ECS（前后端分离部署）**：见 [deploy/README.md](deploy/README.md) —— Web 服务、数据桥接、定时任务三个 systemd 单元 + Nginx 反代 + 每日数据库备份。
+- 托管部署（Cloudflare Workers + Neon）：`pnpm run build` 产物在 `frontend/dist`，由 worker 入口 `backend/worker/index.ts` 承载。
+
 ## 本地运行
 
 ```bash

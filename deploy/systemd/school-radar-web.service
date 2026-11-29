@@ -1,0 +1,34 @@
+[Unit]
+Description=School Radar web app (vinext start, Next.js frontend + API layer)
+Documentation=file:///opt/school-radar/deploy/README.md
+After=network.target postgresql.service school-radar-db-bridge.service
+Wants=school-radar-db-bridge.service
+
+[Service]
+Type=simple
+User=schoolradar
+Group=schoolradar
+WorkingDirectory=/opt/school-radar/frontend
+EnvironmentFile=/etc/school-radar/web.env
+Environment=NODE_ENV=production
+Environment=PORT=3000
+ExecStart=/usr/bin/env node /opt/school-radar/node_modules/vinext/dist/cli.js start --port 3000 --hostname 127.0.0.1
+Restart=always
+RestartSec=5
+# 崩溃后最多 1 分钟内重启 10 次，避免坏版本疯狂重启
+StartLimitBurst=10
+StartLimitIntervalSec=60
+
+# 基础加固
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=-/opt/school-radar/frontend/.wrangler
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=school-radar-web
+
+[Install]
+WantedBy=multi-user.target

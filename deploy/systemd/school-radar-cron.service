@@ -1,0 +1,22 @@
+[Unit]
+Description=School Radar scheduled jobs (incremental sync + deadline reminders + source sync)
+Documentation=file:///opt/school-radar/deploy/README.md
+After=network.target school-radar-web.service
+Wants=school-radar-web.service
+
+[Service]
+Type=oneshot
+User=schoolradar
+Group=schoolradar
+EnvironmentFile=/etc/school-radar/web.env
+ExecStart=/opt/school-radar/deploy/scripts/cron-runner.sh
+TimeoutStartSec=1800
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=school-radar-cron

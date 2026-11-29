@@ -2,9 +2,11 @@ import * as schema from "./schema.ts";
 import { neon, neonConfig, type NeonQueryFunction } from "@neondatabase/serverless";
 import { drizzle, type NeonHttpDatabase } from "drizzle-orm/neon-http";
 
-// Local development only: point the HTTP driver at a local PostgreSQL bridge
-// (dev-tools/neon-local-proxy.mjs) instead of a hosted Neon endpoint.
-if (process.env.NODE_ENV !== "production" && process.env.NEON_LOCAL_ENDPOINT) {
+// 本地开发用：把 HTTP 驱动指向本地 PostgreSQL 桥接（dev-tools/neon-local-proxy.mjs）。
+// 自建部署（阿里云 ECS 等）也走这条路径，但必须显式打开 ALLOW_LOCAL_DB_BRIDGE，
+// 避免生产环境误连到本机明文桥接（tests/debug/db-boundary 守护“生产默认不覆盖”）。
+const allowLocalBridge = process.env.ALLOW_LOCAL_DB_BRIDGE === "true";
+if ((process.env.NODE_ENV !== "production" || allowLocalBridge) && process.env.NEON_LOCAL_ENDPOINT) {
   neonConfig.fetchEndpoint = process.env.NEON_LOCAL_ENDPOINT;
 }
 
