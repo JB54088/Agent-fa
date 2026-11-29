@@ -199,7 +199,7 @@ sudo systemctl start school-radar-web school-radar-cron.timer
 ## 9. 日常更新
 
 ```bash
-sudo -u schoolradar /opt/school-radar/deploy/scripts/deploy.sh
+sudo /opt/school-radar/deploy/scripts/deploy.sh
 ```
 
 脚本内容：`git pull` → `pnpm install --frozen-lockfile` → `pnpm run build` → `pnpm run db:migrate` → 重启 web。

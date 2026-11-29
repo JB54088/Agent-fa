@@ -1,41 +1,60 @@
 #!/usr/bin/env bash
-# 部署 / 更新脚本：拉代码 → 装依赖 → 构建 → 迁移 → 重启
-# 用法：sudo -u schoolradar /opt/school-radar/deploy/scripts/deploy.sh
+# 部署 / 更新脚本：拉代码 → 装依赖 → 构建 → 类型检查 → 迁移 → 重启 → 健康检查
+#
+# 用法（用 root 执行即可，脚本内部会用 schoolradar 身份跑 git/pnpm，保证文件属主正确）：
+#   sudo /opt/school-radar/deploy/scripts/deploy.sh
+#
+# 环境变量：
+#   APP_DIR=/opt/school-radar  ENV_FILE=/etc/school-radar/web.env  BRANCH=xiao  SERVICE=school-radar-web
 set -Eeuo pipefail
 
 APP_DIR="${APP_DIR:-/opt/school-radar}"
 ENV_FILE="${ENV_FILE:-/etc/school-radar/web.env}"
 SERVICE="${SERVICE:-school-radar-web}"
 BRANCH="${BRANCH:-xiao}"
+RUN_AS="${RUN_AS:-schoolradar}"
 
 log() { printf '\n[%s] %s\n' "$(date '+%H:%M:%S')" "$*"; }
+
+# 以应用用户执行（避免 node_modules/dist 变成 root 所有）
+as_app() {
+  if [ "$(id -un)" = "$RUN_AS" ]; then
+    "$@"
+  else
+    sudo -u "$RUN_AS" -- "$@"
+  fi
+}
+
+restart_service() {
+  if [ "$(id -u)" -eq 0 ]; then systemctl restart "$SERVICE"; else sudo systemctl restart "$SERVICE"; fi
+}
 
 cd "$APP_DIR"
 
 log "1/6 拉取代码（分支 $BRANCH）"
-git fetch --prune origin
-git checkout "$BRANCH"
-git pull --ff-only origin "$BRANCH"
-log "当前提交：$(git rev-parse --short HEAD) $(git log -1 --pretty=%s)"
+as_app git fetch --prune origin
+as_app git checkout "$BRANCH"
+as_app git pull --ff-only "origin" "$BRANCH"
+log "当前提交：$(as_app git rev-parse --short HEAD) $(as_app git log -1 --pretty=%s)"
 
 log "2/6 安装依赖"
-pnpm install --frozen-lockfile
+as_app pnpm install --frozen-lockfile
 
-log "3/6 构建前端（2C2G 机器限制堆内存，配合 swap 避免 OOM）"
-NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=1536}" pnpm run build
+log "3/6 构建前端（限堆内存，配合 swap 防止 2C2G 机器 OOM）"
+NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=1536}" as_app env NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=1536}" pnpm run build
 
 log "4/6 类型检查（失败即停止，避免带病上线）"
-pnpm run typecheck
+as_app pnpm run typecheck
 
 log "5/6 应用数据库迁移（只做增量，不会删数据）"
 set -a
 # shellcheck disable=SC1090
 . "$ENV_FILE"
 set +a
-pnpm run db:migrate
+as_app pnpm run db:migrate
 
 log "6/6 重启服务"
-sudo systemctl restart "$SERVICE"
+restart_service
 sleep 3
 if curl -fsS --max-time 10 http://127.0.0.1:3000/api/health/ready | grep -q '"database":"connected"'; then
   log "部署完成，健康检查通过"
