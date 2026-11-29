@@ -33,14 +33,14 @@ docs/ reports/ logs/ exports/   文档与运行产物
 
 | 命令 | 作用 |
 | --- | --- |
-| `npm run dev` / `npm run build` / `npm start` | 在 `frontend/` 下运行 vinext（前端工程根即 `frontend/`） |
-| `npm run lint` | 在 `frontend/` 下运行 ESLint |
-| `npm run db:generate` / `npm run db:migrate` | 在 `backend/` 下运行 drizzle-kit |
-| `npm run db:baseline` | 已有数据库补迁移基线，避免 `db:migrate` 重放历史 SQL（见 [docs/migrations.md](docs/migrations.md)） |
-| `npm run db:seed`、`npm run source-pool:*`、`npm run source-discovery:daily` | 后端脚本，工作目录固定为仓库根 |
-| `npm run typecheck` | 前端 + 后端两个 tsconfig 各跑一次 `tsc --noEmit` |
-| `npm test` | 构建前端 → 类型检查 → 跑 `tests/` 单测（61 条） |
-| `npm run test:debug` | 跑 `tests/debug/` 的契约与缺陷用例（44 条） |
+| `pnpm run dev` / `pnpm run build` / `pnpm start` | 在 `frontend/` 下运行 vinext（前端工程根即 `frontend/`） |
+| `pnpm run lint` | 在 `frontend/` 下运行 ESLint |
+| `pnpm run db:generate` / `pnpm run db:migrate` | 在 `backend/` 下运行 drizzle-kit |
+| `pnpm run db:baseline` | 已有数据库补迁移基线，避免 `db:migrate` 重放历史 SQL（见 [docs/migrations.md](docs/migrations.md)） |
+| `pnpm run db:seed`、`pnpm run source-pool:*`、`pnpm run source-discovery:daily` | 后端脚本，工作目录固定为仓库根 |
+| `pnpm run typecheck` | 前端 + 后端两个 tsconfig 各跑一次 `tsc --noEmit` |
+| `pnpm test` | 构建前端 → 类型检查 → 跑 `tests/` 单测（61 条） |
+| `pnpm run test:debug` | 跑 `tests/debug/` 的契约与缺陷用例（44 条） |
 
 前端读取的环境变量放在 `frontend/.env.local`（Next.js 以工程目录为根加载）；后端脚本直接读取进程环境变量，本地可用 `node --env-file=.env backend/scripts/xxx.ts`。变量清单见根目录 `.env.example`。
 
@@ -59,7 +59,7 @@ docs/ reports/ logs/ exports/   文档与运行产物
 | 数据层 | Drizzle ORM 0.45.2 + `@neondatabase/serverless`（HTTP 驱动）+ PostgreSQL；迁移由 drizzle-kit 0.31.10 生成 | `backend/db`、`backend/drizzle` |
 | 定时/边缘 | Cloudflare Worker 入口（cron `0 * * * *`、图片优化），也可由 `/api/cron/*` 用 `CRON_SECRET` 触发 | `backend/worker/index.ts` |
 | 第三方能力 | 阿里云短信 SDK（`@alicloud/dysmsapi20170525`）、Playwright 1.62（来源发现，可选依赖）、fflate（xlsx/csv 处理） | `backend/lib/sms`、`source-discovery` |
-| 脚本与工具 | Node 22+ 直接运行 TS（`node --experimental-strip-types`）、npm/pnpm、ESLint 9（`eslint-config-next`）、Python 3（官方专业目录 PDF 解析） | `backend/scripts`、`backend/dev-tools` |
+| 脚本与工具 | Node 22+ 直接运行 TS（`node --experimental-strip-types`）、pnpm 11（唯一锁文件）、ESLint 9（`eslint-config-next`）、Python 3（官方专业目录 PDF 解析） | `backend/scripts`、`backend/dev-tools` |
 | 测试 | `node:test`（原生测试运行器），61 个用例；`tests/debug` 是缺陷诊断用例 | `tests/` |
 | 本地数据库桥接 | `dev-tools/neon-local-proxy.mjs`：把 Neon HTTP 协议接到本地 PostgreSQL | `backend/dev-tools` |
 
@@ -71,8 +71,8 @@ docs/ reports/ logs/ exports/   文档与运行产物
 ## 本地运行
 
 ```bash
-npm install
-npm run dev
+pnpm install
+pnpm run dev
 ```
 
 ## 数据库初始化与当前批次导入
@@ -80,14 +80,14 @@ npm run dev
 先将真实 PostgreSQL 连接写入未提交的 `.env` 或部署密钥，再执行：
 
 ```bash
-npm run db:migrate
-npm run db:import-current-batch
+pnpm run db:migrate
+pnpm run db:import-current-batch
 ```
 
 以上命令会把当前12条原始记录写入 raw/staging；两条 PDD 记录只有在明确带上 `--publish-verified-pdd` 时，才会沿用已有人工核验日志进入正式库：
 
 ```bash
-npm run db:import-current-batch -- --publish-verified-pdd
+pnpm run db:import-current-batch -- --publish-verified-pdd
 ```
 
 未提供数据库连接时不会创建任何数据库记录。D级来源默认不能发布，必须有更高等级来源或数据库中的特别批准记录。
@@ -95,9 +95,9 @@ npm run db:import-current-batch -- --publish-verified-pdd
 ## 校验与构建
 
 ```bash
-npm run validate:major-directory
-npm test
-npm run build
+pnpm run validate:major-directory
+pnpm test
+pnpm run build
 ```
 
 ## 专业目录更新

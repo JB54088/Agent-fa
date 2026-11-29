@@ -2,6 +2,7 @@
   "name": "school-recruitment-radar",
   "version": "0.1.0",
   "private": true,
+  "packageManager": "pnpm@11.28.5",
   "engines": {
     "node": ">=22.13.0"
   },
