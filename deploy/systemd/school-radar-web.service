@@ -3,6 +3,10 @@ Description=School Radar web app (vinext start, Next.js frontend + API layer)
 Documentation=file:///opt/school-radar/deploy/README.md
 After=network.target postgresql.service school-radar-db-bridge.service
 Wants=school-radar-db-bridge.service
+# Restart at most 10 times per minute so a broken build cannot loop forever.
+# StartLimit* must live in [Unit]; systemd ignores them in [Service].
+StartLimitBurst=10
+StartLimitIntervalSec=60
 
 [Service]
 Type=simple
@@ -15,11 +19,8 @@ Environment=PORT=3000
 ExecStart=/usr/bin/env node /opt/school-radar/node_modules/vinext/dist/cli.js start --port 3000 --hostname 127.0.0.1
 Restart=always
 RestartSec=5
-# 崩溃后最多 1 分钟内重启 10 次，避免坏版本疯狂重启
-StartLimitBurst=10
-StartLimitIntervalSec=60
 
-# 基础加固
+# Basic hardening
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full

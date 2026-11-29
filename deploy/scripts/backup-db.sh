@@ -2,6 +2,7 @@
 # 每日数据库备份：pg_dump 全库 → gzip → 保留 14 天
 # 用法：school-radar-backup（由 /etc/cron.d/school-radar-backup 每天 03:30 调用）
 set -Eeuo pipefail
+cd /
 
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/school-radar}"
 RETENTION_DAYS="${RETENTION_DAYS:-14}"

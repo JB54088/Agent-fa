@@ -1,5 +1,7 @@
 # 阿里云 ECS 部署手册（前后端分离部署）
 
+> 若系统是 **Alibaba Cloud Linux 3 / CentOS / RHEL 系（dnf）**，请看 [README-aliyun-linux.md](README-aliyun-linux.md)，那份是实际在阿里云 ECS 上落地的记录。
+
 目标：在阿里云 ECS（Ubuntu 22.04 / 单机 2C4G 起）上，把本项目拆成**两个独立服务**部署，并保证注册用户数据持久化、可备份、可恢复。
 
 ```text
