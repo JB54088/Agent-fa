@@ -60,3 +60,6 @@ next-env.d.ts
 /outputs/
 /work/
 /ai-data-governance-center/
+
+# 本地手机端截图（仅用于验证，不入库）
+_shots/
