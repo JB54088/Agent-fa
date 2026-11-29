@@ -136,3 +136,18 @@ const adminFeatures = {
 
 > 注意：这份名单不是“可以随手删的数据”——它与来源目录共用。如果将来确实要放弃这 100 家，
 > 需要同时改「来源目录同步」的种子来源，并清理 `organizations` / `data_sources` 关联记录。
+
+## 10. 「大厂」口径
+
+筛选里的「大厂」不再只看 `organizations.organization_type`（真实数据里这个字段经常是「招聘单位」或为空，
+拼多多、小米这类会被漏掉），而是维护一份可读名单：[shared/big-tech.ts](../shared/big-tech.ts)。
+
+- 名单按主题分组：互联网/内容/电商、硬件/终端、新能源/智能汽车、AI/芯片/安防、家电/制造，
+  另外单独列了「法人主体别名」（如美团=三快、vivo=维沃、拼多多=寻梦、OPPO=欧珀），因为招聘数据里常只出现工商注册名。
+- 后端在 `backend/lib/opportunities.ts` 的 `scopeCondition` 里把名单拼成 `ilike(name, %关键词%)` 条件；
+  前端在 `matchesOpportunityScope` 里用同一个 `isBigTechCompany()` 判断，口径一致。
+- 新增公司只需在名单里加关键词（中英文别名都写），前后端同时生效，不需要改 SQL。
+
+实测：拼多多（organization_type=招聘单位）在「大厂」筛选下已能命中；
+33 个样例（含小米/阿里/腾讯/华为/字节/美团/京东/网易/OPPO/vivo/比亚迪/宁德时代等品牌名与法人主体名）全部判定正确，
+中国石油、国家电网、中国电科、人社局等不会误判。

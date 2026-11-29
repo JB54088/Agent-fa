@@ -1,6 +1,7 @@
 import { and, count, desc, eq, ilike, inArray, ne, or, isNull, sql, type SQL } from "drizzle-orm";
 import { getDb, schema } from "../db";
 import type { Project, ProjectStatus } from "../../shared/data";
+import { BIG_TECH_KEYWORDS } from "../../shared/big-tech.ts";
 
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 50;
@@ -144,7 +145,13 @@ function scopeCondition(scope: string | undefined, major: string): SQL | undefin
     case "官方招聘入口":
       return eq(displayType, "OFFICIAL_RECRUITMENT_ENTRY");
     case "大厂":
-      return or(inArray(organizationType, ["互联网公司", "科技企业", "知名企业"]), ilike(schema.organizations.industry, "%互联网%"));
+      // 名单口径见 shared/big-tech.ts：真实数据里 organization_type 常常是「招聘单位」，
+      // 只靠类型字段会把拼多多、小米这类大厂漏掉，所以按公司名关键词兜底。
+      return or(
+        ...BIG_TECH_KEYWORDS.map((keyword) => ilike(schema.organizations.name, `%${keyword}%`)),
+        inArray(organizationType, ["互联网公司", "科技企业", "知名企业"]),
+        ilike(schema.organizations.industry, "%互联网%"),
+      );
     case "即将截止":
       return sql`${status} = 'ending'`;
     case "不限专业":

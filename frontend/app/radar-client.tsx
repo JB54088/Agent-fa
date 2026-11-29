@@ -21,6 +21,7 @@ import {
 import AdminConsole from "./admin-console";
 import OpportunityHub from "./opportunity-hub";
 import { DEFAULT_REMINDER_SETTINGS, type ReminderSettings } from "../../shared/deadline";
+import { isBigTechCompany } from "../../shared/big-tech";
 import { MEMBERSHIP_PLANS, type MembershipPlanKey } from "../../backend/lib/membership/plans";
 import type { MembershipStatus } from "../../backend/lib/membership/status";
 
@@ -152,7 +153,8 @@ function matchesOpportunityScope(project: Project, scope: string, profileMajor =
     case "官方招聘入口":
       return project.displayType === "OFFICIAL_RECRUITMENT_ENTRY";
     case "大厂":
-      return ["互联网公司", "科技企业", "知名企业"].includes(project.companyType);
+      // 与后端同口径：先看单位类型，再按 shared/big-tech.ts 的公司名单兜底（拼多多就是「招聘单位」）。
+      return ["互联网公司", "科技企业", "知名企业"].includes(project.companyType) || isBigTechCompany(project.company, project.shortName);
     case "即将截止":
       return project.status === "ending";
     case "不限专业":
