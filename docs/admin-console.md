@@ -63,6 +63,9 @@ const adminFeatures = {
    本地开发不用再包一层 wrapper。
 5. **已有库升级路径**：新增 `npm run db:baseline`，为没有 drizzle 迁移记录的库补基线，避免 `db:migrate` 重放历史 SQL。详见 `docs/migrations.md`。
 6. **`.env.example` 补全**：补上代码实际读取但未记录的 `COOKIE_SECURE`、`PLAYWRIGHT_MODULE`。
+7. **修复「来源目录同步」报错**：`POST /api/admin/source-directory` 把两种不同字段名的组织种子
+   （`name` / `organizationName`）放进同一个插入循环，导致 `organizations.name` 收到 `undefined`、
+   触发 `null value in column "name"` 而整批失败。修复后实测同步成功：253 家机构、146 条登记来源。
 
 ## 5. 端点现状与收敛建议
 

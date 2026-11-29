@@ -392,7 +392,19 @@ export async function POST(request: Request) {
       `);
     }
 
-    for (const organization of [...organizationsSeed, ...additionalOfficialSourcesSeed]) {
+    // 两批种子字段名不同（organizationsSeed 用 name，additionalOfficialSourcesSeed 用 organizationName），
+    // 直接混用会往 organizations.name 塞 undefined 并触发 NOT NULL 约束。
+    const organizationSeeds = [
+      ...organizationsSeed,
+      ...additionalOfficialSourcesSeed.map((source) => ({
+        name: source.organizationName,
+        shortName: source.shortName,
+        organizationType: source.organizationType,
+        industry: source.industry,
+        priority: source.priority,
+      })),
+    ];
+    for (const organization of organizationSeeds) {
       const existing = await sql`SELECT id::text AS id FROM organizations WHERE name = ${organization.name} LIMIT 1`;
       const id = existing[0]?.id ?? await stableUuid(`source-directory:organization:${organization.name}`);
       organizationIds.set(organization.name, id);

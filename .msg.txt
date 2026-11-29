@@ -1,0 +1,10 @@
+fix(admin): 修复来源目录同步的组织名 NOT NULL 报错
+
+- organizationsSeed 用 name、additionalOfficialSourcesSeed 用 organizationName，
+  原代码把两者直接混进同一个插入循环，organizations.name 收到 undefined，
+  整批同步报 null value in column name 并回滚
+- 改为先归一化成统一字段再插入；实测 POST /api/admin/source-directory 成功：
+  253 家机构、146 条登记来源（83 待人工核验 / 63 已核验）
+- 更新 docs/admin-console.md 的 Phase 2 记录
+
+验证：frontend 构建通过，61 个测试全部通过。
