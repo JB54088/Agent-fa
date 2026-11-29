@@ -15,7 +15,7 @@ for (const oid of Object.values(types.builtins)) {
   types.setTypeParser(oid, "text", (value) => value);
 }
 
-const pool = new Pool({ connectionString: databaseUrl, max: 4 });
+const pool = new Pool({ connectionString: databaseUrl, max: 16 });
 const host = "127.0.0.1";
 const port = Number(process.env.NEON_LOCAL_PROXY_PORT ?? 55433);
 const maxBodyBytes = 2 * 1024 * 1024;
