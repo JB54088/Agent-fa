@@ -90,31 +90,76 @@ const sourceSeed: SourceRecord[] = [];
 const rawSeed: RawItem[] = [];
 const taskSeed: AdminTask[] = [];
 
-const tabs: { id: AdminTab; label: string; icon: string; visibleInNav?: boolean }[] = [
-  { id: "overview", label: "运营总览", icon: "⌂", visibleInNav: false },
-  { id: "coverage", label: "全国覆盖", icon: "◎", visibleInNav: false },
-  { id: "sources", label: "来源管理", icon: "◎", visibleInNav: false },
-  { id: "pending-sources", label: "待人工核验", icon: "!", visibleInNav: false },
-  { id: "collection", label: "招聘采集", icon: "↗", visibleInNav: false },
-  { id: "review", label: "待审核", icon: "✓" },
-  { id: "published", label: "正式招聘", icon: "▤" },
-  { id: "failures", label: "失败来源", icon: "!" },
-  { id: "imports", label: "Excel导入", icon: "▤" },
-  { id: "verifications", label: "信息复核", icon: "◷" },
-  { id: "tasks", label: "任务中心", icon: "⚑" },
-  { id: "corrections", label: "用户纠错", icon: "✎" },
-  { id: "activation-codes", label: "激活码管理", icon: "◇" },
-  { id: "settings", label: "站点配置", icon: "⚙" },
+/**
+ * 运营后台功能开关。半成品或暂时用不到的功能先隐藏入口，代码保留；
+ * 需要时把对应开关改成 true 就能恢复。
+ */
+const adminFeatures = {
+  /** 激活码/会员收费：开始收费后再打开。 */
+  membershipSales: false,
+  /** 任务中心：多人协作运营后再打开。 */
+  taskCenter: false,
+};
+
+/** 分组导航：一个分组对应一条业务主线，不再把 14 个入口平铺。 */
+const adminNav: { group: string; items: { id: AdminTab; label: string; icon: string }[] }[] = [
+  { group: "", items: [{ id: "overview", label: "运营总览", icon: "⌂" }] },
+  {
+    group: "内容工作台",
+    items: [
+      { id: "review", label: "待审核", icon: "✓" },
+      { id: "published", label: "正式招聘", icon: "▤" },
+      { id: "corrections", label: "用户纠错", icon: "✎" },
+    ],
+  },
+  {
+    group: "来源与采集",
+    items: [
+      { id: "sources", label: "来源目录", icon: "◎" },
+      { id: "collection", label: "采集任务", icon: "↗" },
+    ],
+  },
+  { group: "数据导入", items: [{ id: "imports", label: "数据导入", icon: "▤" }] },
+  {
+    group: "系统与会员",
+    items: [
+      { id: "settings", label: "站点配置", icon: "⚙" },
+      ...(adminFeatures.membershipSales ? [{ id: "activation-codes" as AdminTab, label: "激活码管理", icon: "◇" }] : []),
+    ],
+  },
 ];
+
+/** 分段切换：把原来独立的 tab 合并成同一个页面里的视图。 */
+function AdminSegmented<T extends string>({ value, options, onChange }: { value: T; options: { id: T; label: string }[]; onChange: (value: T) => void }) {
+  return <div className="admin-segmented" role="tablist">
+    {options.map((item) => <button key={item.id} type="button" role="tab" aria-selected={value === item.id} className={value === item.id ? "active" : ""} onClick={() => onChange(item.id)}>{item.label}</button>)}
+  </div>;
+}
 
 export default function AdminConsole({ projects: catalogProjects, brand, onBrandChange, onOpen, onNotify }: { projects: Project[]; brand: BrandConfig; onBrandChange: (brand: BrandConfig) => void; onOpen: (project: Project) => void; onNotify: (message: string) => void }) {
   const [tab, setTab] = useState<AdminTab>("overview");
+  const [sourceView, setSourceView] = useState<"all" | "review" | "failed">("all");
+  const [contentView, setContentView] = useState<"publish" | "recheck">("publish");
+  const [collectionView, setCollectionView] = useState<"center" | "coverage">("center");
   const [sources, setSources] = useState(sourceSeed);
   const [rawItems, setRawItems] = useState(rawSeed);
   const [tasksState, setTasksState] = useState(taskSeed);
   const [selectedRawId, setSelectedRawId] = useState("");
   const [pendingSourceCount, setPendingSourceCount] = useState<number | null>(null);
   const [bootstrapState, setBootstrapState] = useState<"checking" | "available" | "admin" | "unavailable">("checking");
+
+  /**
+   * 兼容旧的入口 id：待人工核验、失败来源、信息复核、全国覆盖已经合并成
+   * 「来源目录」「正式招聘」「采集任务」里的分段视图，旧链接仍然能落到正确位置。
+   */
+  function goToTab(next: AdminTab) {
+    if (next === "pending-sources") { setSourceView("review"); setTab("sources"); return; }
+    if (next === "failures") { setSourceView("failed"); setTab("sources"); return; }
+    if (next === "verifications") { setContentView("recheck"); setTab("published"); return; }
+    if (next === "coverage") { setCollectionView("coverage"); setTab("collection"); return; }
+    if (next === "tasks" && !adminFeatures.taskCenter) { setTab("overview"); return; }
+    setTab(next);
+  }
 
   async function refreshReviewQueue() {
     const response = await fetch("/api/admin/collection-review");
@@ -221,24 +266,39 @@ export default function AdminConsole({ projects: catalogProjects, brand, onBrand
       <div><span className="eyebrow"><span className="eyebrow-line" />ADMIN CONSOLE · OPERATIONS</span><h1>招聘数据运营</h1><p>公开来源先进入原始采集，再由管理员审核后发布。</p></div>
       <div className="admin-heading-actions"><span className="safe-collection-badge">⌁ 仅访问公开内容</span><button className="primary-button" onClick={() => setTab("review")}>进入审核队列 <span>→</span></button></div>
     </div>
-    <div className="admin-tabs" role="tablist" aria-label="管理员功能">
-      {tabs.filter((item) => item.visibleInNav !== false).map((item) => <button key={item.id} className={tab === item.id ? "active" : ""} onClick={() => setTab(item.id)} role="tab" aria-selected={tab === item.id}><span>{item.icon}</span>{item.label}{item.id === "review" && pendingReview > 0 && <b>{pendingReview}</b>}{item.id === "pending-sources" && pendingSourceCount !== null && pendingSourceCount > 0 && <b>{pendingSourceCount}</b>}{item.id === "tasks" && openTasks > 0 && <b>{openTasks}</b>}</button>)}
+    <div className="admin-nav">
+      {adminNav.map((group) => <div className="admin-nav-group" key={group.group || "root"}>
+        {group.group && <span className="admin-nav-group-label">{group.group}</span>}
+        <div className="admin-tabs" role="tablist" aria-label={group.group || "管理员功能"}>
+          {group.items.map((item) => <button key={item.id} className={tab === item.id ? "active" : ""} onClick={() => goToTab(item.id)} role="tab" aria-selected={tab === item.id}><span>{item.icon}</span>{item.label}{item.id === "review" && pendingReview > 0 && <b>{pendingReview}</b>}{item.id === "sources" && pendingSourceCount !== null && pendingSourceCount > 0 && <b>{pendingSourceCount}</b>}</button>)}
+        </div>
+      </div>)}
     </div>
 
-    {tab === "overview" && <AdminOverview projects={catalogProjects} pendingReview={pendingReview} openTasks={openTasks} onTab={setTab} onOpen={onOpen} onNotify={onNotify} onReviewSources={() => setTab("pending-sources")} />}
-    {tab === "coverage" && <NationalCoverageDirectory onNotify={onNotify} />}
-    {tab === "sources" && <SourceManagement onNotify={onNotify} />}
-    {tab === "pending-sources" && <SourceManagement onNotify={onNotify} initialFilter="NEEDS_REVIEW" />}
-    {tab === "collection" && <CollectionCenter onNotify={onNotify} />}
+    {tab === "overview" && <AdminOverview projects={catalogProjects} pendingReview={pendingReview} openTasks={openTasks} onTab={goToTab} onOpen={onOpen} onNotify={onNotify} onReviewSources={() => goToTab("pending-sources")} />}
     {tab === "review" && <ReviewWorkbench items={rawItems} selectedId={selectedRawId} onSelect={setSelectedRawId} onAction={updateRaw} onEdit={editRaw} />}
-    {tab === "published" && <PublishedCenter onNotify={onNotify} />}
-    {tab === "failures" && <FailedSourceCenter onTab={setTab} />}
-    {tab === "imports" && <ImportPanel onDownload={downloadTemplate} onNotify={onNotify} onImported={async () => { await refreshReviewQueue(); setTab("review"); }} />}
-    {tab === "verifications" && <VerificationPanel projects={catalogProjects} onNotify={onNotify} onOpen={onOpen} />}
-    {tab === "tasks" && <TaskCenter tasks={tasksState} onClaim={claimTask} onComplete={completeTask} />}
+
+    {tab === "published" && <>
+      <AdminSegmented value={contentView} onChange={setContentView} options={[{ id: "publish", label: "发布管理" }, { id: "recheck", label: "再核验" }]} />
+      {contentView === "recheck" ? <VerificationPanel projects={catalogProjects} onNotify={onNotify} onOpen={onOpen} /> : <PublishedCenter onNotify={onNotify} />}
+    </>}
+
     {tab === "corrections" && <CorrectionsCenter onNotify={onNotify} />}
-    {tab === "activation-codes" && <ActivationCodesPanel onNotify={onNotify} />}
+
+    {tab === "sources" && <>
+      <AdminSegmented value={sourceView} onChange={setSourceView} options={[{ id: "all", label: "全部来源" }, { id: "review", label: "待人工核验" }, { id: "failed", label: "访问失败" }]} />
+      {sourceView === "failed" ? <FailedSourceCenter onTab={goToTab} /> : <SourceManagement key={sourceView} onNotify={onNotify} initialFilter={sourceView === "review" ? "NEEDS_REVIEW" : undefined} />}
+    </>}
+
+    {tab === "collection" && <>
+      <AdminSegmented value={collectionView} onChange={setCollectionView} options={[{ id: "center", label: "采集中心" }, { id: "coverage", label: "全国覆盖" }]} />
+      {collectionView === "coverage" ? <NationalCoverageDirectory onNotify={onNotify} /> : <CollectionCenter onNotify={onNotify} />}
+    </>}
+
+    {tab === "imports" && <ImportPanel onDownload={downloadTemplate} onNotify={onNotify} onImported={async () => { await refreshReviewQueue(); setTab("review"); }} />}
     {tab === "settings" && <BrandSettings brand={brand} onSave={(next) => { onBrandChange(next); onNotify("站点品牌配置已保存，前台已同步"); }} />}
+    {adminFeatures.membershipSales && tab === "activation-codes" && <ActivationCodesPanel onNotify={onNotify} />}
+    {adminFeatures.taskCenter && tab === "tasks" && <TaskCenter tasks={tasksState} onClaim={claimTask} onComplete={completeTask} />}
   </>;
 }
 
@@ -665,7 +725,7 @@ function AdminOverview({ projects, pendingReview, openTasks, onTab, onOpen, onNo
     <TargetOrganizationDirectory onNotify={onNotify} />
     <div className="admin-grid">
       <div className="surface admin-table"><div className="surface-heading"><div><span className="section-kicker">PROJECT MANAGEMENT</span><h3>最近更新的招聘项目</h3></div><button className="more-button" onClick={() => onTab("published")}>查看正式招聘 <span>→</span></button></div><div className="table-head"><span>项目</span><span>状态</span><span>来源</span><span>最近核验</span><span>操作</span></div>{projects.slice(0, 7).map((project) => <button className="table-row" key={project.id} onClick={() => onOpen(project)}><span className="table-project"><i className={`company-mark micro ${project.logoTone}`}>{project.shortName.slice(0, 1)}</i><span><strong>{project.title.replace("2027届", "")}</strong><small>{project.company} · {project.batch}</small></span></span><span className={`status-text ${project.status}`}>{project.displayType === "OFFICIAL_RECRUITMENT_ENTRY" ? "官方入口" : statusLabel[project.status]}</span><span className="source-cell">{project.sourceLevel}<small>{project.sourceName}</small></span><span className="verify-cell">{formatDate(project.verifiedAt)}</span><span className="row-more">•••</span></button>)}</div>
-      <div className="admin-side"><div className="surface source-health"><div className="surface-heading"><div><span className="section-kicker">SOURCE HEALTH</span><h3>来源健康度</h3></div><span className="health-score">{healthScore}%</span></div>{sourceCounts.map(({ level, count }) => <div className="health-line" key={level}><span>{level} · 来源登记</span><b>{count}</b><i><em style={{ width: totalSources ? `${Math.round((count / totalSources) * 100)}%` : "0%" }} /></i></div>)}</div><div className="surface admin-shortcuts"><span className="section-kicker">QUICK ACTIONS</span><h3>下一步</h3><button onClick={() => onTab("pending-sources")}><span>!</span>处理待人工核验 <b>{sourceStats.needsReview ?? 0}</b></button><button onClick={() => onTab("review")}><span>✓</span>处理新发现 <b>→</b></button><button onClick={() => onTab("sources")}><span>◎</span>管理来源状态 <b>→</b></button><button onClick={() => onTab("imports")}><span>▤</span>导入招聘Excel <b>→</b></button><button onClick={() => onTab("tasks")}><span>⚑</span>查看任务中心 <b>{openTasks}</b></button></div></div>
+      <div className="admin-side"><div className="surface source-health"><div className="surface-heading"><div><span className="section-kicker">SOURCE HEALTH</span><h3>来源健康度</h3></div><span className="health-score">{healthScore}%</span></div>{sourceCounts.map(({ level, count }) => <div className="health-line" key={level}><span>{level} · 来源登记</span><b>{count}</b><i><em style={{ width: totalSources ? `${Math.round((count / totalSources) * 100)}%` : "0%" }} /></i></div>)}</div><div className="surface admin-shortcuts"><span className="section-kicker">QUICK ACTIONS</span><h3>下一步</h3><button onClick={() => onTab("pending-sources")}><span>!</span>处理待人工核验 <b>{sourceStats.needsReview ?? 0}</b></button><button onClick={() => onTab("review")}><span>✓</span>处理新发现 <b>→</b></button><button onClick={() => onTab("sources")}><span>◎</span>管理来源状态 <b>→</b></button><button onClick={() => onTab("imports")}><span>▤</span>导入招聘Excel <b>→</b></button><button onClick={() => onTab("corrections")}><span>✎</span>处理用户纠错 <b>→</b></button></div></div>
     </div>
   </>;
 }
