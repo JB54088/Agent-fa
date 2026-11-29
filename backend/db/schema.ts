@@ -1225,3 +1225,11 @@ export const verificationTasks = pgTable("verification_tasks", {
   resolvedBy: uuid("resolved_by").references(() => users.id),
   ...timestamps,
 }, (table) => [index("verification_tasks_status_idx").on(table.status, table.dueAt), index("verification_tasks_opportunity_idx").on(table.opportunityId, table.status)]);
+/** 定时任务互斥锁（租约式），见 backend/lib/jobs/lock.ts。 */
+export const jobLocks = pgTable("job_locks", {
+  key: text("key").primaryKey(),
+  holder: text("holder").notNull(),
+  acquiredAt: timestamp("acquired_at", { withTimezone: true }).defaultNow().notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});

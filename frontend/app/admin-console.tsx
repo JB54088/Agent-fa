@@ -172,10 +172,25 @@ export default function AdminConsole({ projects: catalogProjects, brand, onBrand
   }, []);
 
   useEffect(() => {
+    let active = true;
+    // GET 只读：拿到 isAdmin / needsLegacyMapping 后，如缺历史 admin_users 映射，
+    // 再用 POST 幂等补齐（GET 不再写库，避免副作用与缓存重放）。
     fetch("/api/admin/bootstrap")
-      .then((response) => response.json() as Promise<{ ok?: boolean; isAdmin?: boolean; canBootstrap?: boolean }>)
-      .then((payload) => setBootstrapState(payload.ok && payload.isAdmin ? "admin" : payload.ok && payload.canBootstrap ? "available" : "unavailable"))
-      .catch(() => setBootstrapState("unavailable"));
+      .then((response) => response.json() as Promise<{ ok?: boolean; isAdmin?: boolean; canBootstrap?: boolean; needsLegacyMapping?: boolean }>)
+      .then(async (payload) => {
+        if (!active) return;
+        if (payload.ok && payload.isAdmin) {
+          if (payload.needsLegacyMapping) {
+            await fetch("/api/admin/bootstrap", { method: "POST" }).catch(() => undefined);
+            if (!active) return;
+          }
+          setBootstrapState("admin");
+          return;
+        }
+        setBootstrapState(payload.ok && payload.canBootstrap ? "available" : "unavailable");
+      })
+      .catch(() => { if (active) setBootstrapState("unavailable"); });
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {

@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getDb, schema } from "../../../../../backend/db";
 import { hashPassword, PASSWORD_MIN_LENGTH } from "../../../../../backend/lib/auth/password";
 import { setSessionCookie } from "../../../../../backend/lib/auth/session";
+import { checkLoginRateLimit, clientIp } from "../../../../../backend/lib/auth/login-rate-limit";
 
 const PHONE_PATTERN = /^1[3-9]\d{9}$/;
 
@@ -16,12 +17,22 @@ export async function POST(request: Request) {
     const phone = String(body.phone ?? "").replace(/\s+/g, "");
     const password = typeof body.password === "string" ? body.password : "";
     const confirmPassword = typeof body.confirmPassword === "string" ? body.confirmPassword : "";
+    // 与登录共用同一套按 IP 的限流窗口，避免批量注册/撞号；手机号维度用于账号枚举探测。
+    const rateLimit = checkLoginRateLimit(request, phone);
+    if (!rateLimit.allowed) {
+      console.warn("[register] rate limited", { ip: clientIp(request), reason: rateLimit.reason });
+      return NextResponse.json(
+        { ok: false, error: "too_many_registration_attempts" },
+        { status: 429, headers: { "Retry-After": String(rateLimit.retryAfterSeconds) } },
+      );
+    }
     if (body.role !== undefined || body.is_admin !== undefined || body.admin !== undefined || body.permissions !== undefined || body.user_type !== undefined) {
       return NextResponse.json({ ok: false, error: "role_must_not_be_submitted" }, { status: 400 });
     }
     if (!PHONE_PATTERN.test(phone)) return NextResponse.json({ ok: false, error: "invalid_mainland_phone" }, { status: 400 });
     if (password.length < PASSWORD_MIN_LENGTH) return NextResponse.json({ ok: false, error: "password_too_short" }, { status: 400 });
     if (password !== confirmPassword) return NextResponse.json({ ok: false, error: "password_confirmation_mismatch" }, { status: 400 });
+
 
     const db = getDb();
     const existing = await db.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.phone, phone)).limit(1);
