@@ -17,6 +17,11 @@ export type PublishedProjectsOptions = {
   region?: string;
   matchOnly?: boolean;
   major?: string;
+  /** 「只看与我匹配」时叠加的地区偏好（来自求职资料）；nationwide 为真则不限制地区。 */
+  matchRegions?: string[];
+  /** 「只看与我匹配」时叠加的意向招聘类型（来自求职资料）。 */
+  matchTypes?: string[];
+  nationwide?: boolean;
   ids?: string[];
 };
 
@@ -196,6 +201,24 @@ function queryConditions(options: PublishedProjectsOptions): SQL[] {
   if (options.matchOnly) {
     const major = options.major?.trim() ?? "";
     conditions.push(major ? or(eq(schema.opportunities.unlimitedMajor, true), ilike(schema.opportunities.majorRequirementText, `%${major}%`)) as SQL : eq(schema.opportunities.unlimitedMajor, true));
+
+    // 求职资料里的地区偏好：勾了「全国均可」就不限制；没选城市的按全国处理，避免把结果筛空。
+    const matchRegions = (options.matchRegions ?? []).map((item) => item.trim()).filter(Boolean).slice(0, 10);
+    if (!options.nationwide && matchRegions.length) {
+      conditions.push(or(
+        ...matchRegions.map((region) => sql`${schema.opportunities.workLocations}::text ILIKE ${`%${region}%`}`),
+        // 未标注工作地点的项目无法判定为不匹配，保留
+        isNull(schema.opportunities.workLocations),
+        sql`${schema.opportunities.workLocations}::text IN ('[]', '{}', 'null', '""')`,
+      ) as SQL);
+    }
+
+    // 求职资料里的意向招聘类型：不选表示不限。
+    const matchTypes = (options.matchTypes ?? []).map((item) => item.trim()).filter(Boolean).slice(0, 8);
+    const typeConditions = matchTypes
+      .map((type) => companyTypeCondition(type))
+      .filter((condition): condition is SQL => Boolean(condition));
+    if (typeConditions.length) conditions.push(or(...typeConditions) as SQL);
   }
   const ids = options.ids?.filter((id) => /^[0-9a-f-]{36}$/i.test(id));
   if (ids?.length) conditions.push(inArray(schema.opportunities.id, ids));
@@ -313,7 +336,20 @@ async function readPublishedProjects(options: PublishedProjectsOptions): Promise
 
 /** Reads only published, non-demo opportunities. This path is SELECT-only. */
 export async function listPublishedProjects(options: PublishedProjectsOptions = {}): Promise<PublishedProjectsResult> {
-  const normalized = { ...options, ...pageOptions(options), search: options.search?.trim() ?? "", scope: options.scope ?? "全部", status: options.status ?? "全部", companyType: options.companyType ?? "全部类型", region: options.region ?? "全部地区", major: options.major?.trim() ?? "", ids: options.ids?.filter((id) => /^[0-9a-f-]{36}$/i.test(id)).sort() ?? [] };
+  const normalized = {
+    ...options,
+    ...pageOptions(options),
+    search: options.search?.trim() ?? "",
+    scope: options.scope ?? "全部",
+    status: options.status ?? "全部",
+    companyType: options.companyType ?? "全部类型",
+    region: options.region ?? "全部地区",
+    major: options.major?.trim() ?? "",
+    matchRegions: [...(options.matchRegions ?? [])].map((item) => item.trim()).filter(Boolean).sort(),
+    matchTypes: [...(options.matchTypes ?? [])].map((item) => item.trim()).filter(Boolean).sort(),
+    nationwide: options.nationwide === true,
+    ids: options.ids?.filter((id) => /^[0-9a-f-]{36}$/i.test(id)).sort() ?? [],
+  };
   return cachedRead(catalogCache, JSON.stringify(normalized), () => readPublishedProjects(normalized));
 }
 

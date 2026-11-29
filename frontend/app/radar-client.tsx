@@ -209,6 +209,7 @@ export default function Home({ initialView = "home" }: { initialView?: RadarView
     recruitmentTypes: [],
   });
   const [profileSaving, setProfileSaving] = useState(false);
+  const [profileSaved, setProfileSaved] = useState(false);
 
   useEffect(() => {
     const loadStoredPreferences = window.setTimeout(() => {
@@ -396,6 +397,8 @@ export default function Home({ initialView = "home" }: { initialView?: RadarView
         return;
       }
       notify("求职资料已保存");
+      setProfileSaved(true);
+      window.setTimeout(() => setProfileSaved(false), 2000);
     } catch {
       notify("网络暂不可用，资料未保存", "info");
     } finally {
@@ -589,7 +592,7 @@ export default function Home({ initialView = "home" }: { initialView?: RadarView
           {view === "calendar" && !membershipLocked && catalogState === "ready" && <CalendarView onOpen={setSelectedProject} />}
           {view === "my-projects" && !membershipLocked && <MyProjectsView projects={favoriteProjects} trackers={trackers} tasks={personalTasks} onOpen={setSelectedProject} onToggleFavorite={toggleFavorite} onUpdateTracker={updateTracker} onAddTask={addPersonalTask} onToggleTask={togglePersonalTask} />}
           {view === "messages" && !membershipLocked && <MessagesView notifications={notifications} onRead={markNotificationRead} />}
-          {view === "profile" && <ProfileView profile={profile} onChange={setProfile} onSave={saveProfile} saving={profileSaving} />}
+          {view === "profile" && <ProfileView profile={profile} onChange={setProfile} onSave={saveProfile} saving={profileSaving} saved={profileSaved} />}
           {view === "membership" && <MembershipCenter onNotify={notify} onMembershipChange={setMembership} />}
           {view === "admin" && <AdminConsole projects={catalog} brand={brand} onBrandChange={setBrand} onOpen={setSelectedProject} onNotify={notify} />}
           {view === "about" && <AboutView brand={brand} />}
@@ -664,7 +667,7 @@ function StatCard({ label, value, suffix, trend, icon, accent }: { label: string
   return <div className="stat-card"><div className={`stat-icon ${accent}`}>{icon}</div><span className="stat-label">{label}</span><div className="stat-value">{value}<small>{suffix}</small></div><span className="stat-trend">{trend}</span></div>;
 }
 
-function PaginatedProjectsView({ initialScope, search, setSearch, filterOpen, setFilterOpen, onOpen, onToggleFavorite, favoriteIds, profile, onNavigateProfile }: { initialScope: string; search: string; setSearch: (value: string) => void; filterOpen: boolean; setFilterOpen: (value: boolean) => void; onOpen: (project: Project) => void; onToggleFavorite: (project: Project) => void; favoriteIds: string[]; profile: { major: string }; onNavigateProfile: () => void }) {
+function PaginatedProjectsView({ initialScope, search, setSearch, filterOpen, setFilterOpen, onOpen, onToggleFavorite, favoriteIds, profile, onNavigateProfile }: { initialScope: string; search: string; setSearch: (value: string) => void; filterOpen: boolean; setFilterOpen: (value: boolean) => void; onOpen: (project: Project) => void; onToggleFavorite: (project: Project) => void; favoriteIds: string[]; profile: Pick<UserProfile, "major" | "regions" | "nationwide" | "recruitmentTypes">; onNavigateProfile: () => void }) {
   const [status, setStatus] = useState<"全部" | ProjectStatus>("全部");
   const [type, setType] = useState("全部类型");
   const [region, setRegion] = useState("全部地区");
@@ -676,10 +679,19 @@ function PaginatedProjectsView({ initialScope, search, setSearch, filterOpen, se
   const [totalPages, setTotalPages] = useState(0);
   const [loading, setLoading] = useState(true);
   const [matchPromptOpen, setMatchPromptOpen] = useState(false);
+  // 「只看与我匹配」除专业外，还要叠加求职资料里的地区与意向类型（数组做稳定 key，避免重复请求）
+  const profileRegionsKey = profile.regions.join(",");
+  const profileTypesKey = profile.recruitmentTypes.join(",");
   const query = useMemo(() => {
     const params = new URLSearchParams({ pageSize: "20", q: search.trim(), scope, status, companyType: type, region, matchOnly: String(matchOnly), major: profile.major.trim() });
+    if (matchOnly) {
+      const regions = profile.nationwide ? [] : profileRegionsKey.split(",").filter(Boolean);
+      if (regions.length) params.set("matchRegions", regions.join(","));
+      if (profileTypesKey) params.set("matchTypes", profileTypesKey);
+      params.set("nationwide", String(profile.nationwide));
+    }
     return params.toString();
-  }, [search, scope, status, type, region, matchOnly, profile.major]);
+  }, [search, scope, status, type, region, matchOnly, profile.major, profile.nationwide, profileRegionsKey, profileTypesKey]);
   useEffect(() => { setPage(1); }, [query]);
   useEffect(() => {
     let active = true;
@@ -731,92 +743,10 @@ function PaginatedProjectsView({ initialScope, search, setSearch, filterOpen, se
     {selectedFilters.length > 0 && <div className="selected-filters" aria-label="已选筛选条件"><strong>已选</strong>{selectedFilters.map((item) => <button type="button" className="selected-filter-chip" key={item.key} onClick={item.onClear}>{item.label}<span aria-hidden="true">×</span></button>)}<button type="button" className="clear-filters-button" onClick={resetFilters}>清除全部</button></div>}
     <div className="batch-caption"><span className="batch-caption-icon" aria-hidden="true">ⓘ</span><strong>批次说明</strong><span className="soft-text">春招、秋招仅按官方明确标注进行分类，实习及专项招聘单独统计。</span></div>
     <div className="list-toolbar"><div className="list-search"><span>⌕</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="搜索企业、招聘项目、专业关键词" /></div><div className="result-count">共 <strong>{total}</strong> 个项目</div></div>
-    {filterOpen && <><div className="mobile-filter-backdrop" onClick={() => setFilterOpen(false)} /><div className="filter-panel"><div className="mobile-filter-sheet-heading"><strong>更多筛选</strong><button type="button" onClick={() => setFilterOpen(false)} aria-label="关闭筛选">×</button></div><FilterSelect label="招聘类型 / 条件" value={activeScopeLabel} onChange={(value) => selectScope(scopeOptions.find((item) => item.label === value)?.value ?? "全部")} options={scopeOptions.map((item) => item.label)} /><FilterSelect label="招聘状态" value={status === "全部" ? "全部状态" : statusLabel[status]} onChange={(value) => setStatus(value === "全部状态" ? "全部" : (Object.entries(statusLabel).find(([, label]) => label === value)?.[0] as ProjectStatus))} options={["全部状态", "招聘中", "即将开始", "即将截止", "已截止"]} /><FilterSelect label="企业类型" value={type} onChange={setType} options={["全部类型", "央企", "地方国企", "互联网公司", "科技企业", "制造业企业", "金融企业", "知名企业"]} /><FilterSelect label="工作地区" value={region} onChange={setRegion} options={["全部地区", ...regionOptions]} /><label className="match-filter"><input type="checkbox" checked={matchOnly} onChange={(event) => toggleMatchOnly(event.target.checked)} /><span className="fake-checkbox">✓</span>只看与我匹配</label><button type="button" className="reset-button" onClick={resetFilters}>重置</button><button type="button" className="mobile-filter-apply" onClick={() => setFilterOpen(false)}>查看结果</button></div></>}
+    {filterOpen && <><div className="mobile-filter-backdrop" onClick={() => setFilterOpen(false)} /><div className="filter-panel"><div className="mobile-filter-sheet-heading"><strong>更多筛选</strong><button type="button" onClick={() => setFilterOpen(false)} aria-label="关闭筛选">×</button></div><FilterSelect label="招聘类型 / 条件" value={activeScopeLabel} onChange={(value) => selectScope(scopeOptions.find((item) => item.label === value)?.value ?? "全部")} options={scopeOptions.map((item) => item.label)} /><FilterSelect label="招聘状态" value={status === "全部" ? "全部状态" : statusLabel[status]} onChange={(value) => setStatus(value === "全部状态" ? "全部" : (Object.entries(statusLabel).find(([, label]) => label === value)?.[0] as ProjectStatus))} options={["全部状态", "招聘中", "即将开始", "即将截止", "已截止"]} /><FilterSelect label="企业类型" value={type} onChange={setType} options={["全部类型", "央企", "地方国企", "互联网公司", "科技企业", "制造业企业", "金融企业", "知名企业"]} /><FilterSelect label="工作地区" value={region} onChange={setRegion} options={["全部地区", ...regionOptions]} /><label className="match-filter"><input type="checkbox" checked={matchOnly} onChange={(event) => toggleMatchOnly(event.target.checked)} /><span className="fake-checkbox">✓</span><span className="match-filter-label">只看与我匹配{matchOnly && (profile.nationwide || profileRegionsKey || profileTypesKey) ? <small className="match-filter-note">{profile.nationwide ? "全国均可" : profileRegionsKey ? profileRegionsKey.split(",").join("/") : "不限地区"}{profileTypesKey ? ` · ${profileTypesKey.split(",").join("/")}` : ""}</small> : null}</span></label><button type="button" className="reset-button" onClick={resetFilters}>重置</button><button type="button" className="mobile-filter-apply" onClick={() => setFilterOpen(false)}>查看结果</button></div></>}
     <div className="list-caption"><span>推荐排序</span><span className="caption-divider" /><span className="soft-text">优先展示与你专业匹配、近期截止的项目</span></div>
     {loading ? <div className="surface empty-state"><h3>正在读取招聘机会</h3><p>筛选条件将在数据库中处理。</p></div> : <div className="project-list">{items.length ? items.map((project) => <ProjectCard key={project.id} project={project} onOpen={onOpen} onToggleFavorite={onToggleFavorite} isFavorite={favoriteIds.includes(project.id)} profileMajor={profile.major} />) : <EmptyState onReset={() => { setSearch(""); resetFilters(); }} />}</div>}
     {totalPages > 1 && <div className="pagination-bar"><button type="button" disabled={page <= 1} onClick={() => setPage((current) => Math.max(1, current - 1))}>上一页</button><span>第 {page} / {totalPages} 页</span><button type="button" disabled={page >= totalPages} onClick={() => setPage((current) => Math.min(totalPages, current + 1))}>下一页</button></div>}
-  </>;
-}
-
-function ProjectsView({ initialScope, search, setSearch, filterOpen, setFilterOpen, onOpen, onToggleFavorite, favoriteIds, profile, onNavigateProfile }: { initialScope: string; search: string; setSearch: (value: string) => void; filterOpen: boolean; setFilterOpen: (value: boolean) => void; onOpen: (project: Project) => void; onToggleFavorite: (project: Project) => void; favoriteIds: string[]; profile: { major: string }; onNavigateProfile: () => void }) {
-  const [status, setStatus] = useState<"全部" | ProjectStatus>("全部");
-  const [type, setType] = useState("全部类型");
-  const [region, setRegion] = useState("全部地区");
-  const [matchOnly, setMatchOnly] = useState(false);
-  const [scope, setScope] = useState(initialScope);
-  const [matchPromptOpen, setMatchPromptOpen] = useState(false);
-  const filtered = useMemo(() => projects.filter((project) => {
-    const query = search.trim().toLowerCase();
-    const textMatch = !query || `${project.company} ${project.title} ${project.originalMajors} ${project.regions.join(" ")}`.toLowerCase().includes(query);
-    const scopeMatch = matchesOpportunityScope(project, scope, profile.major);
-    return textMatch && scopeMatch && (status === "全部" || project.status === status) && (type === "全部类型" || project.companyType === type) && (region === "全部地区" || project.regions.includes(region)) && (!matchOnly || ["明确匹配", "专业大类匹配", "不限专业"].includes(getMatch(project, profile.major)));
-  }), [search, scope, status, type, region, matchOnly, profile.major]);
-  const recruitmentTypes = [
-    { value: "全部", label: "全部" },
-    { value: "秋招", label: "秋招" },
-    { value: "春招", label: "春招" },
-    { value: "央企", label: "央企" },
-    { value: "国企", label: "国企" },
-    { value: "大厂", label: "大厂" },
-  ];
-  const quickFilters = [
-    { value: "官方招聘入口", label: "官方入口" },
-    { value: "即将截止", label: "即将截止" },
-    { value: "不限专业", label: "不限专业" },
-    { value: "与我匹配", label: "与我匹配" },
-  ];
-  const scopeOptions = [...recruitmentTypes, ...quickFilters];
-  const activeScopeLabel = scopeOptions.find((item) => item.value === scope)?.label ?? scope;
-  const selectedFilters: { key: string; label: string; onClear: () => void }[] = [];
-  if (scope !== "全部") selectedFilters.push({ key: "scope", label: activeScopeLabel, onClear: () => setScope("全部") });
-  if (status !== "全部") selectedFilters.push({ key: "status", label: statusLabel[status], onClear: () => setStatus("全部") });
-  if (type !== "全部类型") selectedFilters.push({ key: "type", label: type, onClear: () => setType("全部类型") });
-  if (region !== "全部地区") selectedFilters.push({ key: "region", label: region, onClear: () => setRegion("全部地区") });
-  if (matchOnly && scope !== "与我匹配") selectedFilters.push({ key: "match", label: "与我匹配", onClear: () => setMatchOnly(false) });
-
-  function selectScope(value: string) {
-    if (value === "与我匹配" && !profile.major.trim()) {
-      setMatchPromptOpen(true);
-      setFilterOpen(false);
-      return;
-    }
-    setMatchPromptOpen(false);
-    setScope(value);
-  }
-
-  function toggleMatchOnly(next: boolean) {
-    if (next && !profile.major.trim()) {
-      setMatchPromptOpen(true);
-      setFilterOpen(false);
-      return;
-    }
-    setMatchPromptOpen(false);
-    setMatchOnly(next);
-  }
-
-  function resetFilters() {
-    setScope("全部");
-    setStatus("全部");
-    setType("全部类型");
-    setRegion("全部地区");
-    setMatchOnly(false);
-    setMatchPromptOpen(false);
-  }
-  return <>
-    <div className="page-heading"><div><span className="eyebrow"><span className="eyebrow-line" />RECRUITMENT SIGNPOST</span><h1>校招机会</h1><p>把分散的校招机会，整理成一张清晰的清单。</p></div><button type="button" className={`filter-button ${filterOpen ? "selected" : ""}`} onClick={() => setFilterOpen(!filterOpen)}><span>☷</span> 更多筛选 <b>{[scope !== "全部", status !== "全部", type !== "全部类型", region !== "全部地区", matchOnly].filter(Boolean).length || ""}</b></button></div>
-    <div className="opportunity-filters" aria-label="机会筛选">
-      <section className="filter-group filter-group-types">
-        <div className="filter-group-heading"><strong>招聘类型</strong><span>按官方招聘批次与机构类型浏览</span></div>
-        <div className="opportunity-type-tabs" aria-label="招聘类型筛选">{recruitmentTypes.map((item) => <button type="button" key={item.value} className={scope === item.value ? "active" : ""} aria-pressed={scope === item.value} onClick={() => selectScope(item.value)}>{item.label}</button>)}</div>
-      </section>
-    </div>
-    {matchPromptOpen && <div className="match-filter-prompt" role="status"><span><strong>完善专业信息后</strong>，可查看与你更匹配的招聘机会。</span><button type="button" onClick={onNavigateProfile}>去完善资料</button><button type="button" className="match-filter-prompt-close" aria-label="关闭提示" onClick={() => setMatchPromptOpen(false)}>×</button></div>}
-    {selectedFilters.length > 0 && <div className="selected-filters" aria-label="已选筛选条件"><strong>已选</strong>{selectedFilters.map((item) => <button type="button" className="selected-filter-chip" key={item.key} onClick={item.onClear}>{item.label}<span aria-hidden="true">×</span></button>)}<button type="button" className="clear-filters-button" onClick={resetFilters}>清除全部</button></div>}
-    <div className="batch-caption"><span className="batch-caption-icon" aria-hidden="true">ⓘ</span><strong>批次说明</strong><span className="soft-text">春招、秋招仅按官方明确标注进行分类，实习及专项招聘单独统计。</span></div>
-    <div className="list-toolbar"><div className="list-search"><span>⌕</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="搜索企业、招聘项目、专业关键词" /></div><div className="result-count">共 <strong>{filtered.length}</strong> 个项目</div></div>
-    {filterOpen && <><div className="mobile-filter-backdrop" onClick={() => setFilterOpen(false)} /><div className="filter-panel"><div className="mobile-filter-sheet-heading"><strong>更多筛选</strong><button type="button" onClick={() => setFilterOpen(false)} aria-label="关闭筛选">×</button></div><FilterSelect label="招聘类型 / 条件" value={activeScopeLabel} onChange={(value) => selectScope(scopeOptions.find((item) => item.label === value)?.value ?? "全部")} options={scopeOptions.map((item) => item.label)} /><FilterSelect label="招聘状态" value={status === "全部" ? "全部状态" : statusLabel[status]} onChange={(value) => setStatus(value === "全部状态" ? "全部" : (Object.entries(statusLabel).find(([, label]) => label === value)?.[0] as ProjectStatus))} options={["全部状态", "招聘中", "即将开始", "即将截止", "已截止"]} /><FilterSelect label="企业类型" value={type} onChange={setType} options={["全部类型", "央企", "地方国企", "互联网公司", "科技企业", "制造业企业", "金融企业", "知名企业"]} /><FilterSelect label="工作地区" value={region} onChange={setRegion} options={["全部地区", ...regionOptions]} /><label className="match-filter"><input type="checkbox" checked={matchOnly} onChange={(event) => toggleMatchOnly(event.target.checked)} /><span className="fake-checkbox">✓</span>只看与我匹配</label><button type="button" className="reset-button" onClick={resetFilters}>重置</button><button type="button" className="mobile-filter-apply" onClick={() => setFilterOpen(false)}>查看结果</button></div></>}
-    <div className="list-caption"><span>推荐排序</span><span className="caption-divider" /><span className="soft-text">优先展示与你专业匹配、近期截止的项目</span></div>
-    <div className="project-list">{filtered.length ? filtered.map((project) => <ProjectCard key={project.id} project={project} onOpen={onOpen} onToggleFavorite={onToggleFavorite} isFavorite={favoriteIds.includes(project.id)} profileMajor={profile.major} />) : <EmptyState onReset={() => { setSearch(""); resetFilters(); }} />}</div>
   </>;
 }
 
@@ -992,7 +922,7 @@ function graduationYearOptions(current: string): string[] {
   return [...years].sort();
 }
 
-function ProfileView({ profile, onChange, onSave, saving }: { profile: UserProfile; onChange: (profile: UserProfile) => void; onSave: () => void; saving: boolean }) {
+function ProfileView({ profile, onChange, onSave, saving, saved }: { profile: UserProfile; onChange: (profile: UserProfile) => void; onSave: () => void; saving: boolean; saved: boolean }) {
   const profileCompletion = getProfileCompletion(profile);
   const cityOptions = regionOptions.filter((region) => region !== "全国");
   const directoryMajors = useMemo(() => majorOptions.flatMap((group) => group.majors), []);
@@ -1001,7 +931,7 @@ function ProfileView({ profile, onChange, onSave, saving }: { profile: UserProfi
   const [category, setCategory] = useState(majorCategory);
   const [customMajor, setCustomMajor] = useState(savedCustomMajor);
   const nameMissing = !profile.name.trim();
-  const saveLabel = saving ? "保存中…" : "保存资料";
+  const saveLabel = saving ? "保存中…" : saved ? "已保存 ✓" : "保存资料";
 
   // 登录后加载或外部改动专业时，同步「学科门类」与「手动填写」状态，避免选择器显示错位。
   useEffect(() => {
@@ -1019,6 +949,19 @@ function ProfileView({ profile, onChange, onSave, saving }: { profile: UserProfi
   const scoreNote = profileCompletion.missing.length
     ? `还差：${profileCompletion.missing.join("、")}`
     : "你的资料已经完整，可以获得更精准的岗位匹配。";
+
+  // 软提示：不阻止保存，只提示可能影响匹配效果的情况
+  const warnings: string[] = [];
+  const currentYear = new Date().getFullYear();
+  if (/^\d{4}$/.test(profile.graduation) && Number(profile.graduation) < currentYear) {
+    warnings.push(`毕业年份 ${profile.graduation} 早于今年，仍可保存，但会和「应届」类招聘的匹配有偏差。`);
+  }
+  if (!profile.nationwide && profile.regions.length === 0) {
+    warnings.push("未选择意向城市，将按全国范围匹配。");
+  }
+  if (!profile.acceptAnyMajor && !profile.major.trim()) {
+    warnings.push("还没有填专业，也没有开启「愿意查看不限专业的招聘」，匹配结果可能为空。");
+  }
 
   function toggleCity(city: string) {
     onChange({
@@ -1121,6 +1064,9 @@ function ProfileView({ profile, onChange, onSave, saving }: { profile: UserProfi
             ))}
           </div>}
         </div>
+        {warnings.length > 0 && <div className="profile-warnings" role="status">
+          {warnings.map((item) => <p key={item}><span aria-hidden="true">i</span>{item}</p>)}
+        </div>}
       </div>
       <aside className="profile-aside">
         <div className="profile-score">

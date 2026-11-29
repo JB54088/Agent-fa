@@ -4,6 +4,12 @@ import { getPublishedOpportunitySummary, listPublishedProjects } from "../../../
 import { requireMembership } from "../../../../backend/lib/membership/guard";
 
 const MAX_IDS = 100;
+const MAX_MATCH_VALUES = 10;
+
+function splitValues(raw: string | null): string[] {
+  if (!raw) return [];
+  return raw.split(",").map((item) => item.trim()).filter(Boolean).slice(0, MAX_MATCH_VALUES);
+}
 
 export async function GET(request: Request) {
   const user = await getAppUser();
@@ -23,6 +29,10 @@ export async function GET(request: Request) {
       region: params.get("region") ?? "全部地区",
       matchOnly: params.get("matchOnly") === "true",
       major: params.get("major") ?? "",
+      // 「只看与我匹配」时叠加求职资料里的地区与意向类型
+      matchRegions: splitValues(params.get("matchRegions")),
+      matchTypes: splitValues(params.get("matchTypes")),
+      nationwide: params.get("nationwide") === "true",
       ids,
     });
     const summary = params.get("summary") === "1" ? await getPublishedOpportunitySummary() : undefined;

@@ -925,3 +925,11 @@ kbd { padding: 4px 6px; color: #a5b1b3; background: #f6f8f8; border: 1px solid #
   .profile-mobile-save span { color: #7b8f91; font-size: 11px; }
   .profile-mobile-save .primary-button { min-height: 40px; padding: 0 18px; }
 }
+
+/* 求职资料 Phase C：匹配说明与软提示 */
+.match-filter-label { display: inline-flex; flex-direction: column; gap: 2px; }
+.match-filter-note { color: #9aa8aa; font-size: 9px; }
+.profile-warnings { display: grid; gap: 7px; padding: 13px 15px; margin-top: 18px; background: #fdf8ee; border: 1px solid #f0e2c8; border-radius: 9px; }
+.profile-warnings p { display: flex; align-items: flex-start; gap: 7px; margin: 0; color: #8a7448; font-size: 10px; line-height: 1.6; }
+.profile-warnings p span { display: grid; place-items: center; flex: 0 0 auto; width: 15px; height: 15px; margin-top: 1px; color: #fff; background: #d8b45f; border-radius: 50%; font-size: 9px; font-weight: 700; }
+@media (max-width: 680px) { .profile-warnings { padding: 11px 13px; }.profile-warnings p { font-size: 11px; } }
