@@ -51,7 +51,8 @@ set -a
 # shellcheck disable=SC1090
 . "$ENV_FILE"
 set +a
-as_app pnpm run db:migrate
+# sudo 默认会清空环境变量，这里显式把 DATABASE_URL 传进迁移进程
+as_app env DATABASE_URL="${DATABASE_URL:-}" pnpm run db:migrate
 
 log "6/6 重启服务"
 restart_service
