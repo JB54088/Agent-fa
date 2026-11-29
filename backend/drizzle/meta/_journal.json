@@ -68,8 +68,71 @@
     {
       "idx": 9,
       "version": "7",
+      "when": 1786430400001,
+      "tag": "0009_incremental_sync",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1786430400002,
+      "tag": "0010_initial_sync_monitoring",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1788000000000,
+      "tag": "0011_source_recruitment_feed",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1788100000000,
+      "tag": "0012_official_url_lifecycle",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1788200000000,
+      "tag": "0013_source_pool_agent",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1788300000000,
+      "tag": "0014_opportunity_offline_actions",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1788400000000,
+      "tag": "0015_user_correction_reports",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1788500000000,
+      "tag": "0016_phone_auth_and_user_roles",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
       "when": 1788843656000,
       "tag": "0017_moderation_schema_repair",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1795000000000,
+      "tag": "0018_schema_alignment",
       "breakpoints": true
     }
   ]

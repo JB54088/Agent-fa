@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { neon } from "@neondatabase/serverless";
+import { createNeonClient } from "../db/index.ts";
 
 type CollectedItem = {
   id: string;
@@ -80,7 +80,7 @@ async function main() {
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) throw new Error("DATABASE_URL is required; current batch was not imported.");
   const items = JSON.parse(await readFile(batchPath, "utf8")) as CollectedItem[];
-  const sql = neon(databaseUrl);
+  const sql = createNeonClient(databaseUrl);
   const before = await countRows(sql);
   const queries: any[] = [];
 

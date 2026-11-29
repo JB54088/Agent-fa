@@ -1,4 +1,4 @@
-import { neon } from "@neondatabase/serverless";
+import { createNeonClient } from "../db/index.ts";
 
 function argValue(name: string) {
   const index = process.argv.indexOf(name);
@@ -12,7 +12,7 @@ async function main() {
   const province = argValue("--province");
   const name = argValue("--name");
   const limit = Math.min(500, Math.max(1, Number(argValue("--limit") || 100)));
-  const sql = neon(databaseUrl);
+  const sql = createNeonClient(databaseUrl);
   let rows;
   if (category) {
     rows = await sql`SELECT o.name AS organization_name, ds.pool_category AS category, ds.pool_source_type AS source_type, ds.pool_official_status AS official_status, COALESCE(ds.pool_url, ds.source_url) AS url, ds.pool_last_verified_at AS last_verified_at FROM data_sources ds JOIN organizations o ON o.id = ds.organization_id WHERE ds.pool_source_fingerprint IS NOT NULL AND ds.pool_category = ${category} ORDER BY o.name, ds.pool_url LIMIT ${limit}`;

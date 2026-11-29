@@ -1,12 +1,12 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { randomUUID } from "node:crypto";
-import { neon } from "@neondatabase/serverless";
 import { exploreWithPlaywright, searchWithPlaywright, type DiscoveryQuerySeed, type DiscoverySeed } from "../lib/source-discovery/index.ts";
 import { discoveryQueueFingerprint } from "../lib/source-discovery/queue.ts";
 import { readSourcePoolRecords } from "../lib/source-pool/import-plan.ts";
 import { normalizeSourcePoolRecord, normalizeUrl } from "../lib/source-pool/normalize.ts";
 import type { SourcePoolCategory } from "../lib/source-pool/types.ts";
+import { createNeonClient } from "../db/index.ts";
 
 type Config = { discovery: { max_new_candidates_per_day: number; max_verifications_per_day: number; max_browser_pages: number; timeout_ms: number; default_verification_interval_days: number; playwright_module: string } };
 
@@ -141,7 +141,7 @@ async function main() {
   let runId: string | null = null;
   if (!dryRun) {
     if (!databaseUrl) throw new Error("DATABASE_URL is required unless --dry-run is used.");
-    sql = neon(databaseUrl);
+    sql = createNeonClient(databaseUrl);
     const runRows = await sql`INSERT INTO discovery_runs (trigger_type, max_new_candidates, max_verifications, max_browser_pages) VALUES ('scheduled', ${config.discovery.max_new_candidates_per_day}, ${config.discovery.max_verifications_per_day}, ${config.discovery.max_browser_pages}) RETURNING id`;
     runId = String((runRows as any)[0]?.id);
   }

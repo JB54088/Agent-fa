@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { neon } from "@neondatabase/serverless";
+import { createNeonClient } from "../db/index.ts";
 
 async function main() {
   const migrationPath = resolve(process.cwd(), "backend/drizzle/0013_source_pool_agent.sql");
@@ -11,7 +11,7 @@ async function main() {
   }
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) throw new Error("DATABASE_URL is required. Use --dry-run to validate the source-pool migration.");
-  const sql = neon(databaseUrl);
+  const sql = createNeonClient(databaseUrl);
   const statements = migration.split(/;\s*(?=\n|$)/).map((statement) => statement.trim()).filter(Boolean);
   await sql.transaction(
     (transaction) => statements.map((statement) => transaction.query(statement)),

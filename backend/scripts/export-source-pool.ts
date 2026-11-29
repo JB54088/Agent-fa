@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { neon } from "@neondatabase/serverless";
 import { writeSourcePoolXlsx } from "../lib/source-pool/xlsx.ts";
+import { createNeonClient } from "../db/index.ts";
 
 const headers = ["organization_name", "category", "subcategory", "source_type", "official_status", "website_name", "url", "normalized_url", "province", "city", "parent_organization", "first_discovered_at", "last_verified_at", "discovery_method", "discovered_from_url", "status"];
 
@@ -12,7 +12,7 @@ function rowValues(row: Record<string, unknown>) {
 async function main() {
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) throw new Error("DATABASE_URL is required to export the persistent Source Pool.");
-  const sql = neon(databaseUrl);
+  const sql = createNeonClient(databaseUrl);
   const rows = await sql`
     SELECT o.name AS organization_name, ds.pool_category AS category, ds.pool_subcategory AS subcategory,
       ds.pool_source_type AS source_type, ds.pool_official_status AS official_status,

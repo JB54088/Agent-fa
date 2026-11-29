@@ -1,5 +1,7 @@
 -- Stage one: source audit, safe fetching and collection review queue.
-CREATE TYPE "source_discovery_status" AS ENUM ('AUTO_ALLOWED', 'ATTACHMENT_ONLY', 'MANUAL_ONLY', 'NEEDS_REVIEW', 'BLOCKED', 'INACTIVE', 'UNKNOWN');
+-- DISCOVERED / VERIFIED 在此一次性建好：0005 只做 ADD VALUE IF NOT EXISTS 再在默认值里使用，
+-- 否则在同一个迁移事务里“新增枚举值后立刻使用”会被 PostgreSQL 拒绝。
+CREATE TYPE "source_discovery_status" AS ENUM ('AUTO_ALLOWED', 'ATTACHMENT_ONLY', 'MANUAL_ONLY', 'NEEDS_REVIEW', 'BLOCKED', 'INACTIVE', 'UNKNOWN', 'DISCOVERED', 'VERIFIED');
 CREATE TYPE "source_run_status" AS ENUM ('RUNNING', 'SUCCESS', 'PARTIAL_SUCCESS', 'FAILED', 'SKIPPED', 'BLOCKED');
 CREATE TYPE "collection_review_status" AS ENUM ('PENDING', 'IN_REVIEW', 'APPROVED', 'REJECTED', 'DUPLICATE', 'NEEDS_MORE_INFORMATION');
 CREATE TYPE "collection_review_task_type" AS ENUM ('NEW_ITEM', 'CHANGED_ITEM', 'POSSIBLE_DUPLICATE', 'PARSE_FAILURE', 'SOURCE_AUDIT', 'SOURCE_HEALTH');

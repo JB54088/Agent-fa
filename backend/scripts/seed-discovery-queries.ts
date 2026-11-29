@@ -1,10 +1,10 @@
-import { neon } from "@neondatabase/serverless";
 import { discoveryStrategies } from "../lib/source-discovery/strategies.ts";
+import { createNeonClient } from "../db/index.ts";
 
 async function main() {
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) throw new Error("DATABASE_URL is required to seed discovery queries.");
-  const sql = neon(databaseUrl);
+  const sql = createNeonClient(databaseUrl);
   const queries = discoveryStrategies.map((strategy) => sql`
     INSERT INTO discovery_queries (query, category, province, strategy, priority)
     VALUES (${strategy.query}, ${strategy.category}, ${strategy.province || ""}, ${strategy.name}, ${strategy.priority})

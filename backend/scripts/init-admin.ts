@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { neon } from "@neondatabase/serverless";
-import { getDatabaseUrl } from "../db/index.ts";
+import { createNeonClient, getDatabaseUrl } from "../db/index.ts";
 import { hashPassword } from "../lib/auth/password.ts";
 
 const PHONE_PATTERN = /^1[3-9]\d{9}$/;
@@ -19,7 +18,7 @@ async function main() {
   if (!PHONE_PATTERN.test(phone)) throw new Error("ADMIN_PHONE_1 必须是中国大陆 11 位手机号。");
   if (!initialPassword) throw new Error("ADMIN_INITIAL_PASSWORD_1 未配置。");
 
-  const sql = neon(getDatabaseUrl());
+  const sql = createNeonClient(getDatabaseUrl());
   const existing = await sql`
     SELECT id::text AS id
     FROM users

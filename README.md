@@ -36,6 +36,7 @@ docs/ reports/ logs/ exports/   文档与运行产物
 | `npm run dev` / `npm run build` / `npm start` | 在 `frontend/` 下运行 vinext（前端工程根即 `frontend/`） |
 | `npm run lint` | 在 `frontend/` 下运行 ESLint |
 | `npm run db:generate` / `npm run db:migrate` | 在 `backend/` 下运行 drizzle-kit |
+| `npm run db:baseline` | 已有数据库补迁移基线，避免 `db:migrate` 重放历史 SQL（见 [docs/migrations.md](docs/migrations.md)） |
 | `npm run db:seed`、`npm run source-pool:*`、`npm run source-discovery:daily` | 后端脚本，工作目录固定为仓库根 |
 | `npm test` | 先构建前端，再跑 `tests/` |
 

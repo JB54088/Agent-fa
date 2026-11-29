@@ -1,8 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline/promises";
 import { stdin as input, stdout as output } from "node:process";
-import { neon } from "@neondatabase/serverless";
-import { getDatabaseUrl } from "../db/index.ts";
+import { createNeonClient, getDatabaseUrl } from "../db/index.ts";
 import { hashPassword, PASSWORD_MIN_LENGTH } from "../lib/auth/password.ts";
 
 const PHONE_PATTERN = /^1[3-9]\d{9}$/;
@@ -67,7 +66,7 @@ async function main() {
   const password = await askSecret("请输入管理员密码：");
   if (password.length < PASSWORD_MIN_LENGTH) throw new Error(`密码至少需要 ${PASSWORD_MIN_LENGTH} 位。`);
   const name = (await ask("请输入管理员姓名（可选）：")).slice(0, 80) || null;
-  const sql = neon(getDatabaseUrl());
+  const sql = createNeonClient(getDatabaseUrl());
   const existing = await sql`
     SELECT u.id::text AS id, u.role, u.name, a.user_id::text AS admin_user_id
     FROM users u

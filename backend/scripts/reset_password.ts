@@ -1,7 +1,6 @@
 import { createInterface } from "node:readline/promises";
 import { stdin as input, stdout as output } from "node:process";
-import { neon } from "@neondatabase/serverless";
-import { getDatabaseUrl } from "../db/index.ts";
+import { createNeonClient, getDatabaseUrl } from "../db/index.ts";
 import { hashPassword, PASSWORD_MIN_LENGTH } from "../lib/auth/password.ts";
 
 const PHONE_PATTERN = /^1[3-9]\d{9}$/;
@@ -22,7 +21,7 @@ async function main() {
   if (password.length < PASSWORD_MIN_LENGTH) throw new Error(`密码至少需要 ${PASSWORD_MIN_LENGTH} 位。`);
   const confirmation = await ask("请再次输入新密码：");
   if (password !== confirmation) throw new Error("两次密码不一致。");
-  const sql = neon(getDatabaseUrl());
+  const sql = createNeonClient(getDatabaseUrl());
   const passwordHash = await hashPassword(password);
   const updated = await sql`UPDATE users SET password_hash = ${passwordHash}, updated_at = now() WHERE phone = ${phone} RETURNING id`;
   if (!updated.length) throw new Error("未找到该手机号对应的账号。");

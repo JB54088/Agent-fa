@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
-import { neon } from "@neondatabase/serverless";
 import { buildSourcePoolImportPlan } from "../lib/source-pool/import-plan.ts";
 import { normalizeUrl } from "../lib/source-pool/normalize.ts";
+import { createNeonClient } from "../db/index.ts";
 
 type SqlClient = ReturnType<typeof neon>;
 type ExistingOrganization = { id: string; name: string; pool_organization_fingerprint: string | null };
@@ -57,7 +57,7 @@ async function main() {
 
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) throw new Error("DATABASE_URL is required. Use --dry-run to validate the import without writing to the database.");
-  const sql = neon(databaseUrl);
+  const sql = createNeonClient(databaseUrl);
   const before = await countRows(sql);
   const existingOrganizations = await sql`
     SELECT id, name, pool_organization_fingerprint FROM organizations
@@ -155,14 +155,14 @@ async function main() {
           active_frequency, pool_category, pool_source_type, pool_official_status, pool_website_name,
           pool_url, pool_normalized_url, pool_source_fingerprint, pool_first_discovered_at,
           pool_last_verified_at, pool_discovery_method, pool_discovered_from_url, pool_status, pool_notes,
-          last_verified_at, official_url_status
+          official_url_status
         ) VALUES (
           ${sourceId}, ${`${record.name}｜${record.pageTitle || record.poolSourceType}`}, ${organizationId}, 'A级', ${record.sourceCategory}, ${record.sourceTypeLabel}, 'HTML页面',
           ${website}, ${website ? sourceDomain(website) : null}, ${website}, 'PLAYWRIGHT_SOURCE_DISCOVERY', 'VERIFIED',
           false, true, 'active', 'manual', 'EVERY_7_DAYS', 'DAILY', ${record.poolCategory}, ${record.poolSourceType}, ${record.officialStatus}, ${record.pageTitle || record.name},
           ${website}, ${record.normalizedUrl}, ${record.sourceFingerprint}, ${asTimestamp(record.verifiedAt)},
           ${asTimestamp(record.verifiedAt)}, 'playwright_verified_import', ${record.discoveredFromUrl}, 'active', ${record.error || null},
-          ${asTimestamp(record.verifiedAt)}, 'UNREGISTERED'
+          'UNREGISTERED'
         )
         ON CONFLICT (id) DO NOTHING
       `);

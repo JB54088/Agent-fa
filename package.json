@@ -15,6 +15,7 @@
     "lint": "cd frontend && eslint .",
     "db:generate": "cd backend && drizzle-kit generate",
     "db:migrate": "cd backend && drizzle-kit migrate",
+    "db:baseline": "node --experimental-strip-types backend/scripts/db-baseline.ts",
     "db:import-current-batch": "node --experimental-strip-types backend/scripts/import-current-batch.ts",
     "source-pool:inspect": "node --experimental-strip-types backend/scripts/inspect-source-pool.ts",
     "source-pool:migrate": "node --experimental-strip-types backend/scripts/migrate-source-pool.ts",

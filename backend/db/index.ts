@@ -13,6 +13,16 @@ export { schema };
 
 export type ProductionDb = NeonHttpDatabase<typeof schema>;
 
+/**
+ * 创建 Neon HTTP 客户端。
+ *
+ * 脚本不要直接 import `neon`：本模块在加载时会把 `NEON_LOCAL_ENDPOINT`（本地 PostgreSQL 桥接）
+ * 写进 neonConfig，脚本统一走这里才能让本地开发环境连上本地库。
+ */
+export function createNeonClient(url: string) {
+  return neon(url);
+}
+
 let cachedDb: ProductionDb | undefined;
 let runtimeDatabaseUrl: string | undefined;
 
