@@ -630,11 +630,10 @@ function PaginatedProjectsView({ initialScope, search, setSearch, filterOpen, se
   }, [page, query]);
   const recruitmentTypes = [
     { value: "全部", label: "全部" }, { value: "秋招", label: "秋招" }, { value: "春招", label: "春招" },
-    { value: "央企", label: "央企" }, { value: "国企", label: "国企" }, { value: "国考", label: "国考" },
-    { value: "省考", label: "省考" }, { value: "选调生", label: "选调生" }, { value: "事业单位/事业编", label: "事业单位" }, { value: "军队文职", label: "军队文职" },
+    { value: "央企", label: "央企" }, { value: "国企", label: "国企" }, { value: "大厂", label: "大厂" },
   ];
   const quickFilters = [
-    { value: "官方招聘入口", label: "官方入口" }, { value: "大厂", label: "大厂" }, { value: "即将截止", label: "即将截止" }, { value: "不限专业", label: "不限专业" }, { value: "与我匹配", label: "与我匹配" },
+    { value: "官方招聘入口", label: "官方入口" }, { value: "即将截止", label: "即将截止" }, { value: "不限专业", label: "不限专业" }, { value: "与我匹配", label: "与我匹配" },
   ];
   const scopeOptions = [...recruitmentTypes, ...quickFilters];
   const activeScopeLabel = scopeOptions.find((item) => item.value === scope)?.label ?? scope;
@@ -690,15 +689,10 @@ function ProjectsView({ initialScope, search, setSearch, filterOpen, setFilterOp
     { value: "春招", label: "春招" },
     { value: "央企", label: "央企" },
     { value: "国企", label: "国企" },
-    { value: "国考", label: "国考" },
-    { value: "省考", label: "省考" },
-    { value: "选调生", label: "选调生" },
-    { value: "事业单位/事业编", label: "事业单位" },
-    { value: "军队文职", label: "军队文职" },
+    { value: "大厂", label: "大厂" },
   ];
   const quickFilters = [
     { value: "官方招聘入口", label: "官方入口" },
-    { value: "大厂", label: "大厂" },
     { value: "即将截止", label: "即将截止" },
     { value: "不限专业", label: "不限专业" },
     { value: "与我匹配", label: "与我匹配" },
